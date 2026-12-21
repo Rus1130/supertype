@@ -243,7 +243,7 @@
                 },
                 {
                     "name": "tag.st",
-                    "begin": "(?<!\\\\)\\[((?:@use|@import|@noop))\\b",
+                    "begin": "(?<!\\\\)\\[((?:@use|@import))\\b",
                     "beginCaptures": {
                         "0": { "name": "tag.st" },
                         "1": { "name": "attag.tag.st" }

@@ -72,7 +72,14 @@
     })
 
     await tw.load("example.st").then(() => {
+        tw.addControl("ePress", "e", () => {
+            console.log("e was pressed")
+        }, {allowCtrl: false})
+
+        console.log(tw)
+
         tw.allowControls("all");
+        tw.allowControls("selection")
         tw.start();
         document.addEventListener("typewriterPaused", (event) => {
             console.log(event);

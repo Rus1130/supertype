@@ -395,6 +395,32 @@ const FunctionImportManager = (() => {
             host.target.classList.add("hide-scrollbar");
         },
 
+        "audio": function (engine, token) {
+            const [name, audioSrc, volume, timeToReset] = token.args;
+
+            audioSrc.check("string");
+            volume.check("number");
+            timeToReset.check("number");
+            
+            const audioElem = new Audio(audioSrc)
+            audioElem.volume = volume;
+            audioElem.play();
+
+            audioElem.addEventListener("ended", () => {
+                if(timeToReset != -1) {
+                    setTimeout(() => {
+                        audioElem.currentTime = 0;
+                        if (!tw.paused()) audioElem.play();
+                    }, timeToReset);
+                }
+            });
+
+            document.addEventListener("typewriterPauseStateChanged", (event) => {
+                if(tw.paused()) audioElem.pause()
+                else audioElem.play()
+            });
+        },
+
         "jitterlerp": function (engine, token) {
             const [name, text, leftValue, rightValue] = token.args;
             text.check("string");

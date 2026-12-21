@@ -166,7 +166,7 @@ Other tags.
 | `[@import \]`                 | See `imports` section.                                                                                                |
 | `[$start]`                    | Forces the typewriter to start from where the tag is. If inside of a page, the page will start wherever the tag is.   |
 | `[$separate I/O]`             | Controls force separate mode. Forces the renderer to have each character be it's own element.                         |
-| `[@noop]`                     | Does nothing.                                                                                                         |
+| `[!noop]`                     | Does nothing.                                                                                                         |
 | `[$scroll]`                   | Forces the typewriter to scroll. There should be zero reason to use this tag, as the typewriter will always scroll automatically. If, for whatever reason, you need to use this tag to make the typewriter scroll, please contact me. |
 
 ### Mixins
@@ -220,7 +220,6 @@ You can use the special `<Content>` placeholder inside of a mixin to allow for t
 [mixin end]
 
 {{# usage #}}
-[@use "content mixin" "My name is bill"]
     You can add /cool things/[newline]fun
 [@use end]
 

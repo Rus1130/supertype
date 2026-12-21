@@ -71,7 +71,7 @@ export class TagArgument {
 
     static parse(value) {
         if (value === "none") {
-            return undefined;
+            return new TagArgument("none", undefined, undefined);
         }
 
         if (SuperType.SPECIFIC_TYPES.includes(value)) {
@@ -270,14 +270,8 @@ export class Tag {
     static blockOpenArgsPattern = null;
 }
 
-class EndOfFileTag extends Tag {
-    static tagName = "!eof"
-
-    static onUse(engine, token) { }
-}
-
-class NoopTag extends Tag {
-    static tagName = "@noop";
+class BangNoopTag extends Tag {
+    static tagName = "!noop";
 
     static onUse(engine, token) { }
 }
@@ -376,7 +370,7 @@ class UseTag extends Tag {
         let content = null;
 
         if (UseTag.hasContent(mixinBody)) {
-            const close = UseTag.findBlockEnd(ctx.engine, ctx.ody ?? ctx.body, ctx.index);
+            const close = UseTag.findBlockEnd(ctx.engine, ctx.body, ctx.index);
             if (close === null) {
                 throw new SuperTypeError(`Mixin "${nameArg.value}" uses <Content> but has no matching [@use end]`);
             }
@@ -1540,7 +1534,7 @@ class GradientTag extends Tag {
  *      }
  *  })
 */
-class PayloadTag extends Tag {
+class BangPayloadTag extends Tag {
     static tagName = "!payload";
 
     static onUse(engine, token) {
@@ -2001,6 +1995,96 @@ export class SuperType {
         return hash.toString(16).padStart(16, "0");
     }
 
+    static dispatchEvent = (name, id) => {
+        document.dispatchEvent(new CustomEvent(name, {
+            detail: { id: id }
+        }));
+    }
+
+    /**
+     * Control names that aren't key handlers in CONTROLS but are still valid
+     * arguments to allowControls().
+     */
+    static SpecialControls = new Set(["selection", "all"]);
+
+    /**
+     * These controls are excluded from "all", they must be explicitly allowed
+     */
+    static ExcludeControlFromAll = new Set(["selection"]);
+
+
+    get AllControls() {
+        return new Set([
+            ...this.CONTROLS.map(c => c.name),
+            ...SuperType.SpecialControls
+        ]);
+    }
+
+    CONTROLS = [
+        {
+            name: "pause",
+            key: " ",
+            disabled: false,
+            onKeyPress: () => {
+                this.paused() ? this.resume() : this.pause();
+            },
+        }, {
+            name: "instant",
+            key: "i",
+            disabled: false,
+            onKeyPress: () => {
+                this.state.userInstantOverride = !this.state.userInstantOverride;
+            }
+        }, {
+            name: "fastforward",
+            key: "ArrowRight",
+            disabled: false,
+            onKeyPress: () => {
+                this.state.userSpeedOverride = this.state.userSpeedOverride === null ? 2 : null;
+            }
+        }, {
+            name: "reset",
+            key: "r",
+            allowCtrl: false,
+            disabled: false,
+            onKeyPress: () => {
+                this.setResetTarget(this.state.page);
+                location.reload();
+            }
+        }
+    ]
+
+    /**
+     * Registers a custom control.
+     * @param {string} name
+     * @param {string} key - a KeyboardEvent.key value
+     * @param {(engine: SuperType, event: KeyboardEvent) => void} fn
+     */
+    addControl(name, key, fn, { allowCtrl = false, excludeFromAll = false } = {}) {
+        if (SuperType.SpecialControls.has(name)) {
+            throw new SuperTypeError(`Control name "${name}" is reserved`);
+        }
+
+        if (this.CONTROLS.some(c => c.name === name)) {
+            throw new SuperTypeError(`Control ${name} already exists`);
+        }
+
+        this.CONTROLS.push({
+            name,
+            key,
+            allowCtrl,
+            onKeyPress: fn
+        });
+
+        if(excludeFromAll){
+            SuperType.ExcludeControlFromAll.add(name)
+        }
+    }
+
+    disableControl(name){
+        if(this.CONTROLS[name] == undefined) throw new SuperTypeError(`Control ${name} does not exist, or cannot be disabled`)
+    }
+
     /**
      * 
      * @param {HTMLElement} target 
@@ -2074,30 +2158,9 @@ export class SuperType {
                 return true;
             }
 
-            if(controlsCheck("pause", " ")) {
-                this.paused() ? this.resume() : this.pause();
-                if(this.paused()) {
-                    document.dispatchEvent(new CustomEvent("typewriterPaused", {
-                        detail: { id: this.id }
-                    }));
-                } else {
-                    document.dispatchEvent(new CustomEvent("typewriterResumed", {
-                        detail: { id: this.id }
-                    }));
-                }
-
-                document.dispatchEvent(new CustomEvent("typewriterPauseStateChanged", {
-                    detail: { id: this.id }
-                }));
-            }
-
-            if(controlsCheck("instant", "i")) this.state.userInstantOverride = !this.state.userInstantOverride;
-
-            if(controlsCheck("fastforward", "ArrowRight")) this.state.userSpeedOverride = this.state.userSpeedOverride === null ? 2 : null;
-
-            if(controlsCheck("reset", "r", {allowCtrl: false})){
-                this.setResetTarget(this.state.page);
-                location.reload();
+            for(let i = 0; i < this.CONTROLS.length; i++){
+                const entry = this.CONTROLS[i];
+                if(controlsCheck(entry.name, entry.key, { allowCtrl: entry.allowCtrl })) entry.onKeyPress();
             }
         };
 
@@ -2178,22 +2241,12 @@ export class SuperType {
     }
 
     /**
-     * All allowed controls
-     */
-    static AllControls = ["reset", "instant", "pause", "fastforward", "selection", "all"]
-
-    /**
-     * These controls are excluded from "all", they must be explicitly allowed
-     */
-    static ExcludeControlFromAll = ["selection"]
-
-    /**
      * Allows the user to use the given controls. If "all" is included, all controls are allowed except those in ExcludeControlFromAll.
      * @param  {...String} controls
      */
-    allowControls(...controls){
-        for(const control of controls){
-            if(!SuperType.AllControls.includes(control)){
+    allowControls(...controls) {
+        for (const control of controls) {
+            if (!this.AllControls.has(control)) {
                 throw new SuperTypeError(`Invalid control: ${control}`);
             }
 
@@ -2220,13 +2273,14 @@ export class SuperType {
      * Checks if a control is allowed, taking into account the "all" control and exclusions.
      * @param {String} control
      * @returns {Boolean}
-     */
-    checkIfControlAllowed(control){
-        if(!SuperType.AllControls.includes(control)){
+     */ 
+    checkIfControlAllowed(control) {
+        if (!this.AllControls.has(control)) {
             throw new SuperTypeError(`Invalid control: ${control}`);
         }
 
-        return this.allowedControls.has(control) || (this.allowedControls.has("all") && !SuperType.ExcludeControlFromAll.includes(control));
+        return this.allowedControls.has(control) ||
+            (this.allowedControls.has("all") && !SuperType.ExcludeControlFromAll.has(control));
     }
 
     /**
@@ -2260,6 +2314,8 @@ export class SuperType {
         this.state.pausedAt = performance.now();
         this.state.paused = true;
         this.state.scrollLocked = false;
+        SuperType.dispatchEvent("typewriterPaused", this.id)
+        SuperType.dispatchEvent("typewriterPauseStateChanged", this.id)
     }
 
     /**
@@ -2273,6 +2329,8 @@ export class SuperType {
         this.state.paused = false;
         this.state.scrollLocked = true;
         this.scrollWindow(this.targetParent.scrollHeight);
+        SuperType.dispatchEvent("typewriterResumed", this.id)
+        SuperType.dispatchEvent("typewriterPauseStateChanged", this.id)
     }
 
     /**
@@ -3387,16 +3445,15 @@ for (const TagClass of [
     ResetColorsTag,
     UnscrambleTag,
     AccuracyTag,
-    PayloadTag,
+    BangPayloadTag,
     GradientTag,
     ForceSeparateTag,
     ForceInstantTag,
     ForceStartTag,
     ForcePageTag,
     ForceScrollTag,
-    NoopTag,
+    BangNoopTag,
     TextSizeTag,
-    EndOfFileTag
 ]) {
     SuperType.registerTag(TagClass);
 }
