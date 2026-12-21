@@ -71,7 +71,7 @@ export class TagArgument {
 
     static parse(value) {
         if (value === "none") {
-            return new TagArgument("none", undefined, undefined);
+            return undefined//new TagArgument(undefined, undefined, undefined);
         }
 
         if (SuperType.SPECIFIC_TYPES.includes(value)) {

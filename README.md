@@ -10,8 +10,9 @@ Look at `example.st` for an example of how to use supertype. Look at `index.html
 - `[tagName \]`: Documentation shorthand for block tags.
 - Root (context): the main content of the `.st` file; all text and tags outside of pages and mixins.
 - `[@tag]`: at tag
-- `[$tag]`: force(d) tag, or dollar tag
-- Raw newlines and whitespace at the beginning of lines are ignored in .st files. use `[newline]` to create a new line, and `[tab count<Number>]` to create whitespace at the beginning of a line.
+- `[$tag]`: force(d) tag
+- `[!tag]`: bang tag
+- Raw newlines and whitespace at the beginning of lines are ignored in .st files. use `[newline]`, `[linebreak]` to create (a) newline(s), and `[tab count<Number>]` to create whitespace at the beginning of a line.
 - If you want to style the typewriter, just style it yourself through `tw.target` or `tw.targetParent`.
 
 ## Types
