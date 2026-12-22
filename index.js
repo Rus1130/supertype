@@ -222,7 +222,6 @@ export class Tag {
      * @param {number} max
      */
     static checkMaxArgs(args, max) {
-        return false;
         const extra = args.slice(max).find(arg => arg !== undefined && !arg.is("none"));
 
         if (extra !== undefined) {
@@ -357,10 +356,8 @@ class TextSizeTag extends Tag {
 
         // first if its a specific default
         if (specific === "default") {
-            Tag.checkMaxArgs(args, 0);
             ctx.queue.push({ type: "style", value: "textSize", args: ["inherit"] });
         } else {
-            if (value === undefined) throw new SuperTypeError("Missing textSize value");
             value.check("number");
             ctx.queue.push({ type: "style", value: "textSize", args: [value] });
         }
@@ -434,7 +431,6 @@ class UseTag extends Tag {
         }
 
         const nameArg = args[0];
-        if (nameArg === undefined) throw new SuperTypeError("Missing mixin name");
         nameArg.check("string");
 
         const mixinBody = ctx.engine.mixins[nameArg.value];
@@ -670,7 +666,6 @@ class RawTag extends Tag {
 
     static onTokenization(rawArgs, ctx) {
         const parsed = super.onTokenization(rawArgs, ctx);
-        Tag.checkMaxArgs(parsed.args, 0);
         const specific = Tag.readSpecific(parsed.specifics, "end");
 
         ctx.engine.state.rawMode = specific === undefined;
@@ -712,11 +707,7 @@ class RemoveLastTag extends Tag {
     static onTokenization(rawArgs, ctx) {
         const parsed = TagArgument.parseAll(rawArgs, this.argAmount);
         const [number] = parsed.args;
-
-        if (number === undefined) throw new SuperTypeError("Missing removelast value");
-
         number.check("number");
-        Tag.checkMaxArgs(parsed.args, 1);
 
         if (Tag.readSpecific(parsed.specifics, "instant") !== undefined) return parsed;
 
@@ -833,10 +824,7 @@ class TabTag extends Tag {
 
         const [value] = token.args;
 
-        if (value === undefined) throw new SuperTypeError("Missing tab value");
-
         value.check("number");
-        Tag.checkMaxArgs(token.args, 1);
         Tag.readSpecific(token.specifics, "fill");
 
         engine.addRenderTime(engine.fetchDelay(" "));
@@ -856,16 +844,13 @@ class GopageTag extends Tag {
 
     static onUse(engine, token) {
         const pageName = token.args[0];
-        if (pageName === undefined) throw new SuperTypeError("Missing page name");
         pageName.check("string");
 
         if (engine.header.previewMode) return;
 
         const text = token.args[1];
-        if (text === undefined) throw new SuperTypeError("Missing button text");
         text.check("string");
 
-        Tag.checkMaxArgs(token.args, 2);
         Tag.readSpecific(token.specifics, "keep");
     }
 
@@ -914,9 +899,7 @@ class ForcePageTag extends Tag {
     static onUse(engine, token) {
         const [pageName] = token.args;
 
-        if (pageName === undefined) throw new SuperTypeError("Missing page name");
         pageName.check("string");
-        Tag.checkMaxArgs(token.args, 1);
         const keep = Tag.readSpecific(token.specifics, "keep");
 
         if (engine.pages[pageName.value] === undefined) throw new SuperTypeError(`Page not found: ${pageName.value}`);
@@ -935,7 +918,6 @@ class ColorTag extends Tag {
         const reset = Tag.readSpecific(token.specifics, "reset") === "reset";
 
         if (reset) {
-            Tag.checkMaxArgs(token.args, 0);
             engine.state.currentColor = engine.header.textColor;
         } else {
             if (value === undefined) throw new SuperTypeError("Missing color value");
@@ -956,7 +938,6 @@ class BgTag extends Tag {
         const reset = Tag.readSpecific(token.specifics, "reset") === "reset";
 
         if (reset) {
-            Tag.checkMaxArgs(token.args, 0);
             engine.state.currentBg = engine.header.backgroundColor;
         } else {
             if (value === undefined) throw new SuperTypeError("Missing background color value");
@@ -986,10 +967,7 @@ class SpeedTag extends Tag {
     static onUse(engine, token) {
         const value = token.args[0];
 
-        if (value === undefined) throw new SuperTypeError("Missing speed value");
-
         value.check("number");
-        Tag.checkMaxArgs(token.args, 1);
         const override = Tag.readSpecific(token.specifics, "override");
 
         engine.header.charDelay = value.value;
@@ -1036,12 +1014,8 @@ class RepeatTag extends Tag {
         const parsed = TagArgument.parseAll(rawArgs, this.argAmount);
         const [value, count] = parsed.args;
 
-        if (value === undefined) throw new SuperTypeError("Missing repeat value");
-        if (count === undefined) throw new SuperTypeError("Missing repeat count");
-
         value.check("string");
         count.check("number");
-        Tag.checkMaxArgs(parsed.args, 2);
 
         if (Tag.readSpecific(parsed.specifics, "instant") === undefined) {
             for (let i = 0; i < count.value; i++) {
@@ -1080,7 +1054,6 @@ class NewlineTag extends Tag {
     static tagName = "newline";
 
     static onUse(engine, token) {
-        Tag.checkMaxArgs(token.args, 0);
         const instant = Tag.readSpecific(token.specifics, "instant");
 
         if (instant === undefined) engine.addRenderTime(engine.state.newlineDelay);
@@ -1091,7 +1064,6 @@ class NewlineTag extends Tag {
 
     static onTokenization(rawArgs, ctx) {
         const parsed = TagArgument.parseAll(rawArgs);
-        Tag.checkMaxArgs(parsed.args, 0);
 
         // make sticky the default. rename old to "eagerly"
         const mode = Tag.readSpecific(parsed.specifics, "instant", "sticky");
@@ -1126,7 +1098,6 @@ class LinebreakTag extends Tag {
     static tagName = "linebreak";
 
     static onUse(engine, token) {
-        Tag.checkMaxArgs(token.args, 0);
         const mode = Tag.readSpecific(token.specifics, "instant", "sticky");
 
         if (mode === undefined) {
@@ -1142,7 +1113,6 @@ class LinebreakTag extends Tag {
 
     static onTokenization(rawArgs, ctx) {
         const parsed = TagArgument.parseAll(rawArgs);
-        Tag.checkMaxArgs(parsed.args, 0);
 
         const mode = Tag.readSpecific(parsed.specifics, "instant", "sticky");
 
@@ -1194,8 +1164,6 @@ class GlitchTag extends Tag {
 
         value.check("number");
 
-        Tag.checkMaxArgs(parsed.args, 1);
-
         if (Tag.readSpecific(parsed.specifics, "group") !== undefined) return parsed;
 
         // expand temporary glitches into group glitches
@@ -1239,12 +1207,8 @@ class JitterTag extends Tag {
         const parsed = TagArgument.parseAll(rawArgs, this.argAmount);
         const [value, strength] = parsed.args;
 
-        if (value === undefined) throw new SuperTypeError("Missing jitter value");
-        if (strength === undefined) throw new SuperTypeError("Missing jitter strength");
-
         value.check("string");
         strength.check("number");
-        Tag.checkMaxArgs(parsed.args, 2);
 
         const mode = Tag.readSpecific(parsed.specifics, "group", "shared");
 
