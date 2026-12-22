@@ -6,6 +6,12 @@ export class SuperTypeError extends Error {
 }
 
 export class TagArgument {
+    /**
+     * Argument of type "none", used to pad the argument array up to a tag's
+     * argAmount. Frozen so nothing can mutate the shared instance.
+     */
+    static NONE = Object.freeze(new TagArgument("none", undefined, "none"));
+
     constructor(type, value, raw = null) {
         this.type = type;
         this.value = value;
@@ -46,13 +52,26 @@ export class TagArgument {
     }
 
     /**
+     * Pads `args` with "none" arguments up to `size` entries. Never truncates.
+     * @param {TagArgument[]} args
+     * @param {number} size
+     * @returns {TagArgument[]}
+     */
+    static pad(args, size) {
+        if (args.length >= size) return args;
+        return [...args, ...Array(size - args.length).fill(TagArgument.NONE)];
+    }
+
+    /**
      * Splits raw tag arguments into value arguments and specifics.
      * All specifics must come after all value arguments, or this throws.
      * `none` stays in `args` as undefined so that positions are preserved.
+     * `args` is padded with "none" arguments up to `size` entries.
      * @param {string[]} rawArgs
+     * @param {number} [size] the tag's argAmount
      * @returns {{args: (TagArgument | undefined)[], specifics: string[]}}
      */
-    static parseAll(rawArgs) {
+    static parseAll(rawArgs, size = 0) {
         const args = [];
         const specifics = [];
 
@@ -71,7 +90,7 @@ export class TagArgument {
             args.push(TagArgument.parse(raw));
         }
 
-        return { args, specifics };
+        return { args: TagArgument.pad(args, size), specifics };
     }
 
     /**
@@ -131,9 +150,16 @@ export class TagArgument {
  * that are passed in.
  */
 export class Tag {
-    /** @type {string} the `[name ...]` identifier this tag responds to */
+    /**
+     * @type {string} the `[name ...]` identifier this tag responds to 
+    */
     static tagName = null;
-    static paddedArgAmount = 1;
+
+    /**
+     * @type {number} The max number of arguments this tag takes. The argument
+     * array is padded with "none" arguments up to this amount.
+     */
+    static argAmount = 0;
 
     /**
      * Called while tokenize() encounters this tag, with the raw (unparsed)
@@ -162,7 +188,7 @@ export class Tag {
      * @returns {{args: TagArgument[], specifics: string[]} | false}
      */
     static onTokenization(rawArgs, ctx) {
-        return TagArgument.parseAll(rawArgs);
+        return TagArgument.parseAll(rawArgs, this.argAmount);
     }
 
     /**
@@ -197,7 +223,7 @@ export class Tag {
      */
     static checkMaxArgs(args, max) {
         return false;
-        const extra = args.slice(max).find(arg => arg !== undefined);
+        const extra = args.slice(max).find(arg => arg !== undefined && !arg.is("none"));
 
         if (extra !== undefined) {
             throw new SuperTypeError(`Unexpected argument: ${extra.raw ?? extra.value}`);
@@ -322,9 +348,10 @@ class BangNoopTag extends Tag {
 
 class TextSizeTag extends Tag {
     static tagName = "textsize";
+    static argAmount = 1;
 
     static onTokenization(rawArgs, ctx) {
-        const { args, specifics } = TagArgument.parseAll(rawArgs);
+        const { args, specifics } = TagArgument.parseAll(rawArgs, this.argAmount);
         const value = args[0];
         const specific = Tag.readSpecific(specifics, "default");
 
@@ -353,6 +380,7 @@ class ForceStartTag extends Tag {
 
 class UseTag extends Tag {
     static tagName = "@use";
+    static argAmount = 1;
 
     static CONTENT_PLACEHOLDER = "<Content>";
 
@@ -399,7 +427,7 @@ class UseTag extends Tag {
     }
 
     static onTokenization(rawArgs, ctx) {
-        const { args, specifics } = TagArgument.parseAll(rawArgs);
+        const { args, specifics } = TagArgument.parseAll(rawArgs, this.argAmount);
 
         if (Tag.readSpecific(specifics, "end") === "end") {
             throw new SuperTypeError("Unexpected [@use end] with no matching wrapped [@use]");
@@ -679,9 +707,10 @@ class InstantTag extends Tag {
 
 class RemoveLastTag extends Tag {
     static tagName = "removelast";
+    static argAmount = 1;
 
     static onTokenization(rawArgs, ctx) {
-        const parsed = TagArgument.parseAll(rawArgs);
+        const parsed = TagArgument.parseAll(rawArgs, this.argAmount);
         const [number] = parsed.args;
 
         if (number === undefined) throw new SuperTypeError("Missing removelast value");
@@ -747,6 +776,7 @@ class RemoveLastTag extends Tag {
 
 class CustomTag extends Tag {
     static tagName = "custom";
+    static argAmount = 2;
 
     static onUse(engine, token) {
         let name = token.args[0];
@@ -765,10 +795,10 @@ class CustomTag extends Tag {
 
 class CustomRemoveTag extends Tag {
     static tagName = "customremove";
+    static argAmount = 1;
 
     static onUse(engine, token) {
-        let name = token.args[0];
-        if (name === undefined) throw new SuperTypeError("Missing custom tag name");
+        const name = token.args[0];
         name.check("string");
 
         if (engine.header.customDelays[name.value] === undefined) return;
@@ -779,6 +809,7 @@ class CustomRemoveTag extends Tag {
 
 class FunctionTag extends Tag {
     static tagName = "function";
+    static argAmount = 1;
 
     static onUse(engine, token) {
         const funcName = token.args[0];
@@ -796,6 +827,7 @@ class FunctionTag extends Tag {
 
 class TabTag extends Tag {
     static tagName = "tab";
+    static argAmount = 1;
 
     static onUse(engine, token) {
 
@@ -820,6 +852,7 @@ class TabTag extends Tag {
 
 class GopageTag extends Tag {
     static tagName = "gopage";
+    static argAmount = 2;
 
     static onUse(engine, token) {
         const pageName = token.args[0];
@@ -876,6 +909,7 @@ class GopageTag extends Tag {
 
 class ForcePageTag extends Tag {
     static tagName = "$page";
+    static argAmount = 1;
 
     static onUse(engine, token) {
         const [pageName] = token.args;
@@ -894,6 +928,7 @@ class ForcePageTag extends Tag {
 
 class ColorTag extends Tag {
     static tagName = "color";
+    static argAmount = 1;
 
     static onUse(engine, token) {
         const value = token.args[0];
@@ -914,6 +949,7 @@ class ColorTag extends Tag {
 
 class BgTag extends Tag {
     static tagName = "bg";
+    static argAmount = 1;
 
     static onUse(engine, token) {
         const value = token.args[0];
@@ -945,6 +981,7 @@ class ResetColorsTag extends Tag {
 
 class SpeedTag extends Tag {
     static tagName = "speed";
+    static argAmount = 1;
 
     static onUse(engine, token) {
         const value = token.args[0];
@@ -971,11 +1008,12 @@ class SpeedDefaultTag extends Tag {
 
 class RepeatTag extends Tag {
     static tagName = "repeat";
+    static argAmount = 2;
 
     static blockOpenArgsPattern = String.raw`-?\d+(?:\.\d+)?(?:\s+instant)?`;
 
     static extractBlock(rawArgs, content, ctx) {
-        const { args, specifics } = TagArgument.parseAll(rawArgs);
+        const { args, specifics } = TagArgument.parseAll(rawArgs, this.argAmount);
         const [count] = args;
         const instant = Tag.readSpecific(specifics, "instant");
 
@@ -995,7 +1033,7 @@ class RepeatTag extends Tag {
     }
 
     static onTokenization(rawArgs, ctx) {
-        const parsed = TagArgument.parseAll(rawArgs);
+        const parsed = TagArgument.parseAll(rawArgs, this.argAmount);
         const [value, count] = parsed.args;
 
         if (value === undefined) throw new SuperTypeError("Missing repeat value");
@@ -1136,11 +1174,10 @@ class LinebreakTag extends Tag {
 
 class SleepTag extends Tag {
     static tagName = "sleep";
+    static argAmount = 1;
 
     static onUse(engine, token) {
-        let value = token.args[0];
-
-        if (value === undefined) throw new SuperTypeError("Missing sleep value");
+        const value = token.args[0];
 
         value.check("number");
         engine.addRenderTime(value.value);
@@ -1149,13 +1186,13 @@ class SleepTag extends Tag {
 
 class GlitchTag extends Tag {
     static tagName = "glitch";
+    static argAmount = 1;
 
     static onTokenization(rawArgs, ctx) {
-        const parsed = TagArgument.parseAll(rawArgs);
-        const [value, speed] = parsed.args;
+        const parsed = TagArgument.parseAll(rawArgs, this.argAmount);
+        const [value] = parsed.args;
 
         value.check("number");
-        speed.check("number");
 
         Tag.checkMaxArgs(parsed.args, 1);
 
@@ -1163,12 +1200,13 @@ class GlitchTag extends Tag {
 
         // expand temporary glitches into group glitches
         for (let i = 0; i < value.value; i++) {
-            ctx.queue.push({
+            const tag = {
                 type: "tag",
                 name: "glitch",
                 args: [new TagArgument("number", 1)],
                 specifics: ["group"],
-            });
+            }
+            ctx.queue.push(tag);
         }
 
         return false;
@@ -1193,11 +1231,12 @@ class GlitchTag extends Tag {
 
 class JitterTag extends Tag {
     static tagName = "jitter";
+    static argAmount = 2;
 
     static jitters = {};
 
     static onTokenization(rawArgs, ctx) {
-        const parsed = TagArgument.parseAll(rawArgs);
+        const parsed = TagArgument.parseAll(rawArgs, this.argAmount);
         const [value, strength] = parsed.args;
 
         if (value === undefined) throw new SuperTypeError("Missing jitter value");
@@ -1256,19 +1295,20 @@ class JitterTag extends Tag {
 
 class UnscrambleTag extends Tag {
     static tagName = "unscramble";
+    static argAmount = 3;
     static unscrambles = {};
 
     static onTokenization(rawArgs, ctx) {
-        const { args } = TagArgument.parseAll(rawArgs);
+        const { args } = TagArgument.parseAll(rawArgs, this.argAmount);
         const [value, num1, num2] = args;
 
         if (value === undefined) throw new SuperTypeError("Missing unscramble value");
         if (num1 === undefined) throw new SuperTypeError("Missing unscramble min time");
-        if (num2 !== undefined && num1.value > num2.value) throw new SuperTypeError("Unscramble min time cannot be greater than max time");
+        if (!num2.is("none") && num1.value > num2.value) throw new SuperTypeError("Unscramble min time cannot be greater than max time");
 
         value.check("string");
         num1.check("number");
-        if (num2 !== undefined) num2.check("number");
+        if (!num2.is("none")) num2.check("number");
 
         for (const ch of value.value) {
             const tk = {
@@ -1280,7 +1320,7 @@ class UnscrambleTag extends Tag {
                 ],
             };
 
-            if (num2 !== undefined) tk.args.push(new TagArgument("number", num2.value));
+            if (!num2.is("none")) tk.args.push(new TagArgument("number", num2.value));
 
             ctx.queue.push(tk);
         }
@@ -1294,13 +1334,13 @@ class UnscrambleTag extends Tag {
         value.check("string");
         num1.check("number");
 
-        if (num2 !== undefined) num2.check("number");
+        if (!num2.is("none")) num2.check("number");
 
         // Per-character setup.
         const id = Math.random().toString(36).substr(2, 9);
 
         const min = num1.value;
-        const max = num2 === undefined ? min : num2.value;
+        const max = num2.is("none") ? min : num2.value;
 
         let trueValue = value.value;
 
@@ -1365,9 +1405,10 @@ class ForceSeparateTag extends Tag {
 
 class GradientTag extends Tag {
     static tagName = "gradient";
+    static argAmount = 2;
 
     static onTokenization(rawArgs, ctx) {
-        const { args } = TagArgument.parseAll(rawArgs);
+        const { args } = TagArgument.parseAll(rawArgs, this.argAmount);
         const [text, css] = args;
 
         if (text === undefined) throw new SuperTypeError("Missing gradient text");
@@ -1578,6 +1619,7 @@ class BangPayloadTag extends Tag {
 
 class AccuracyTag extends Tag {
     static tagName = "accuracy";
+    static argAmount = 1;
 
     static onUse(engine, token) {
         const value = token.args[0];
@@ -1593,13 +1635,14 @@ class AccuracyTag extends Tag {
 
 class PageTag extends Tag {
     static tagName = "page";
+    static argAmount = 1;
 
     static routeToPage(engine, token, index) {
         const arg = token.args[0];
 
         const specific = Tag.readSpecific(token.specifics, "end");
 
-        if (arg === undefined) {
+        if (arg.is("none")) {
             if (specific === "end") return "root";
             throw new SuperTypeError(`Missing page name at token index ${index}`);
         }
@@ -2944,7 +2987,7 @@ export class SuperType {
         const TagClass = SuperType.tags.get(token.name) ?? Tag;
 
         // tokens inserted by hand (e.g. payloads) may omit either array
-        token.args ??= [];
+        token.args = TagArgument.pad(token.args ?? [], TagClass.argAmount);
         token.specifics ??= [];
 
         const result = TagClass.onUse(this, token);
@@ -3218,7 +3261,8 @@ export class SuperType {
                                 push({ type: "tag", name, args: result.args, specifics: result.specifics });
                             }
                         } catch (err) {
-                            console.error(
+                            if(!( err instanceof SuperTypeError)) console.error(err)
+                            else console.error(
                                 this.tokenizationError(
                                     err,
                                     { type: "tag", name, args: parts },
