@@ -30,14 +30,6 @@ export class TagArgument {
     }
 
     /**
-     * specific value check, does not error
-     * @returns {boolean}
-     */
-    equalsSpecific(...values) {
-        return this.type === "specific" && values.includes(this.value);
-    }
-
-    /**
      * type check, throws error if not one of the types
      * @returns {void}
      */
@@ -49,33 +41,45 @@ export class TagArgument {
         }
     }
 
-    /**
-     * specific value check, throws error if not specific or not one of the values
-     * @returns {void}
-     */
-    checkSpecific(...values) {
-        if (this.type !== "specific") {
-            throw new SuperTypeError(`Invalid argument type: Expected specific, got ${this.type}`);
-        }
-
-        if (!values.includes(this.value)) {
-            throw new SuperTypeError(
-                `Invalid argument value: Expected one of ${values.join(", ")}, got ${this.value}`
-            );
-        }
-    }
-
     toString() {
         return String(this.value);
     }
 
+    /**
+     * Splits raw tag arguments into value arguments and specifics.
+     * All specifics must come after all value arguments, or this throws.
+     * `none` stays in `args` as undefined so that positions are preserved.
+     * @param {string[]} rawArgs
+     * @returns {{args: (TagArgument | undefined)[], specifics: string[]}}
+     */
+    static parseAll(rawArgs) {
+        const args = [];
+        const specifics = [];
+
+        for (const raw of rawArgs) {
+            if (SuperType.SPECIFIC_TYPES.includes(raw)) {
+                specifics.push(raw);
+                continue;
+            }
+
+            if (specifics.length > 0) {
+                throw new SuperTypeError(
+                    `Invalid argument order: ${raw} cannot come after the specific argument ${specifics[0]}`
+                );
+            }
+
+            args.push(TagArgument.parse(raw));
+        }
+
+        return { args, specifics };
+    }
+
+    /**
+     * Parses a single value argument (not a specific).
+     */
     static parse(value) {
         if (value === "none") {
             return undefined//new TagArgument(undefined, undefined, undefined);
-        }
-
-        if (SuperType.SPECIFIC_TYPES.includes(value)) {
-            return new TagArgument("specific", value, value);
         }
 
         if (value.startsWith('"') && value.endsWith('"')) {
@@ -123,20 +127,21 @@ export class TagArgument {
  * Register with SuperType.registerTag(YourTagClass).
  *
  * All hooks are static — tags don't hold per-instance state, they operate on
- * the `engine` (the SuperType instance) and `token` ({ type, name, args, style })
+ * the `engine` (the SuperType instance) and `token` ({ type, name, args, specifics, style })
  * that are passed in.
  */
 export class Tag {
     /** @type {string} the `[name ...]` identifier this tag responds to */
     static tagName = null;
+    static paddedArgAmount = 1;
 
     /**
      * Called while tokenize() encounters this tag, with the raw (unparsed)
      * string arguments between the brackets.
      *
-     * Default behavior: return the parsed args array (TagArgument[]) and
-     * tokenize() will automatically push the standard
-     * { type: "tag", name, args } token for you.
+     * Default behavior: return { args, specifics } and tokenize() will
+     * automatically push the standard
+     * { type: "tag", name, args, specifics } token for you.
      *
      * For full control, return `false` instead - tokenize() will then push
      * nothing on your behalf, and you're expected to have already done
@@ -154,10 +159,49 @@ export class Tag {
      *
      * @param {string[]} rawArgs
      * @param {{engine: SuperType, queue: object[], body: string, index: number}} ctx
-     * @returns {TagArgument[] | false}
+     * @returns {{args: TagArgument[], specifics: string[]} | false}
      */
     static onTokenization(rawArgs, ctx) {
-        return rawArgs.map(arg => TagArgument.parse(arg));
+        return TagArgument.parseAll(rawArgs);
+    }
+
+    /**
+     * Returns the tag's specific, or undefined if it has none. Throws if
+     * there is more than one, or if it isn't one of the allowed values.
+     *
+     * @param {string[]} specifics
+     * @param {...string} allowed
+     * @returns {string | undefined}
+     */
+    static readSpecific(specifics, ...allowed) {
+        if (specifics.length > 1) {
+            throw new SuperTypeError(`Too many specific arguments: ${specifics.join(", ")}`);
+        }
+
+        const [specific] = specifics;
+
+        if (specific !== undefined && !allowed.includes(specific)) {
+            throw new SuperTypeError(
+                `Invalid argument value: Expected one of ${allowed.join(", ")}, got ${specific}`
+            );
+        }
+
+        return specific;
+    }
+
+    /**
+     * Throws if more than `max` value arguments were passed (`none` is ignored).
+     *
+     * @param {TagArgument[]} args
+     * @param {number} max
+     */
+    static checkMaxArgs(args, max) {
+        return false;
+        const extra = args.slice(max).find(arg => arg !== undefined);
+
+        if (extra !== undefined) {
+            throw new SuperTypeError(`Unexpected argument: ${extra.raw ?? extra.value}`);
+        }
     }
 
     /**
@@ -167,7 +211,7 @@ export class Tag {
      * expands itself into other tokens instead of doing anything itself).
      *
      * @param {SuperType} engine
-     * @param {{type: "tag", name: string, args: TagArgument[], style: object}} token
+     * @param {{type: "tag", name: string, args: TagArgument[], specifics: string[], style: object}} token
      * @returns {false | void}
      */
     static onUse(engine, token) {
@@ -180,7 +224,7 @@ export class Tag {
      * Do any actual visual/DOM output here.
      *
      * @param {SuperType} engine
-     * @param {{type: "tag", name: string, args: TagArgument[], style: object}} token
+     * @param {{type: "tag", name: string, args: TagArgument[], specifics: string[], style: object}} token
      */
     static onRender(engine, token) {}
 
@@ -249,7 +293,7 @@ export class Tag {
      * switch back to the default page, e.g. on `[name end]`).
      *
      * @param {SuperType} engine
-     * @param {{type: "tag", name: string, args: TagArgument[]}} token
+     * @param {{type: "tag", name: string, args: TagArgument[], specifics: string[]}} token
      * @param {number} index
      * @returns {string}
      */
@@ -280,15 +324,16 @@ class TextSizeTag extends Tag {
     static tagName = "textsize";
 
     static onTokenization(rawArgs, ctx) {
-        const args = rawArgs.map(arg => TagArgument.parse(arg));
+        const { args, specifics } = TagArgument.parseAll(rawArgs);
         const value = args[0];
-
-        if (value === undefined) throw new SuperTypeError("Missing textSize value");
+        const specific = Tag.readSpecific(specifics, "default");
 
         // first if its a specific default
-        if (value.equalsSpecific("default")) {
+        if (specific === "default") {
+            Tag.checkMaxArgs(args, 0);
             ctx.queue.push({ type: "style", value: "textSize", args: ["inherit"] });
         } else {
+            if (value === undefined) throw new SuperTypeError("Missing textSize value");
             value.check("number");
             ctx.queue.push({ type: "style", value: "textSize", args: [value] });
         }
@@ -354,11 +399,14 @@ class UseTag extends Tag {
     }
 
     static onTokenization(rawArgs, ctx) {
-        const args = rawArgs.map(arg => TagArgument.parse(arg));
+        const { args, specifics } = TagArgument.parseAll(rawArgs);
+
+        if (Tag.readSpecific(specifics, "end") === "end") {
+            throw new SuperTypeError("Unexpected [@use end] with no matching wrapped [@use]");
+        }
 
         const nameArg = args[0];
         if (nameArg === undefined) throw new SuperTypeError("Missing mixin name");
-        if (nameArg.equalsSpecific("end")) throw new SuperTypeError("Unexpected [@use end] with no matching wrapped [@use]");
         nameArg.check("string");
 
         const mixinBody = ctx.engine.mixins[nameArg.value];
@@ -366,7 +414,6 @@ class UseTag extends Tag {
             throw new SuperTypeError(`Mixin not found: ${nameArg.value}`);
         }
 
-        // Wrapped form: grab everything up to the matching [@use end]
         let content = null;
 
         if (UseTag.hasContent(mixinBody)) {
@@ -389,8 +436,6 @@ class UseTag extends Tag {
         let inDoubleString = false;
         let inSingleString = false;
 
-        // Matches <String>, <Number:2>, etc. Sticky so we can test/advance
-        // from the current index `i` without allocating a substring.
         const placeholderPattern = /<(String|Number|Color|Boolean)(?::(\d+))?(?:\s*\|\s*(.*?)\s*)?>/y;
 
         for (let i = 0; i < mixinBody.length; i++) {
@@ -596,14 +641,13 @@ class RawTag extends Tag {
     static tagName = "raw";
 
     static onTokenization(rawArgs, ctx) {
-        const args = super.onTokenization(rawArgs, ctx);
-        const value = args[0];
+        const parsed = super.onTokenization(rawArgs, ctx);
+        Tag.checkMaxArgs(parsed.args, 0);
+        const specific = Tag.readSpecific(parsed.specifics, "end");
 
-        if (value !== undefined) value.checkSpecific("end");
+        ctx.engine.state.rawMode = specific === undefined;
 
-        ctx.engine.state.rawMode = value === undefined;
-
-        return args;
+        return parsed;
     }
 
     static onUse(engine, token) { }
@@ -613,7 +657,7 @@ class IgnoreTag extends Tag {
     static tagName = "ignore";
 
     static onUse(engine, token) {
-        engine.tagIOHandle(token.args[0], () => {
+        engine.tagIOHandle(token, () => {
             engine.state.ignoreCustomDelays = true;
         }, () => {
             engine.state.ignoreCustomDelays = false;
@@ -625,7 +669,7 @@ class InstantTag extends Tag {
     static tagName = "instant";
 
     static onUse(engine, token) {
-        engine.tagIOHandle(token.args[0], () => {
+        engine.tagIOHandle(token, () => {
             engine.header.instant = true;
         }, () => {
             engine.header.instant = false;
@@ -637,30 +681,22 @@ class RemoveLastTag extends Tag {
     static tagName = "removelast";
 
     static onTokenization(rawArgs, ctx) {
-        const args = rawArgs.map(arg => TagArgument.parse(arg));
-        const [number, instant] = args;
+        const parsed = TagArgument.parseAll(rawArgs);
+        const [number] = parsed.args;
 
         if (number === undefined) throw new SuperTypeError("Missing removelast value");
 
         number.check("number");
+        Tag.checkMaxArgs(parsed.args, 1);
 
-        if (instant !== undefined) {
-            instant.checkSpecific("instant");
-            return args;
-        }
+        if (Tag.readSpecific(parsed.specifics, "instant") !== undefined) return parsed;
 
         for (let i = 0; i < number.value; i++) {
-            const expandedArgs = [
-                new TagArgument("number", 1),
-                new TagArgument("specific", "instant"),
-            ];
-
-            if (instant !== undefined) expandedArgs.push(instant);
-
             ctx.queue.push({
                 type: "tag",
                 name: "removelast",
-                args: expandedArgs,
+                args: [new TagArgument("number", 1)],
+                specifics: ["instant"],
             });
         }
 
@@ -668,8 +704,6 @@ class RemoveLastTag extends Tag {
     }
 
     static onUse(engine, token) {
-        const [number, instant] = token.args;
-
         engine.addRenderTime(engine.currentCharDelay());
     }
 
@@ -765,21 +799,21 @@ class TabTag extends Tag {
 
     static onUse(engine, token) {
 
-        const [value, fill] = token.args;
+        const [value] = token.args;
 
         if (value === undefined) throw new SuperTypeError("Missing tab value");
 
         value.check("number");
-
-        if(fill !== undefined) fill.checkSpecific("fill");
+        Tag.checkMaxArgs(token.args, 1);
+        Tag.readSpecific(token.specifics, "fill");
 
         engine.addRenderTime(engine.fetchDelay(" "));
     }
 
     static onRender(engine, token) {
-        const [value, fill] = token.args;
+        const [value] = token.args;
 
-        if(fill !== undefined) engine.renderCharacter(" ".repeat(value.value), token.style);
+        if (token.specifics.includes("fill")) engine.renderCharacter(" ".repeat(value.value), token.style);
         else engine.renderRaw("&nbsp;".repeat(value.value));
     }
 }
@@ -798,8 +832,8 @@ class GopageTag extends Tag {
         if (text === undefined) throw new SuperTypeError("Missing button text");
         text.check("string");
 
-        let keep = token.args[2];
-        if (keep !== undefined) keep.checkSpecific("keep");
+        Tag.checkMaxArgs(token.args, 2);
+        Tag.readSpecific(token.specifics, "keep");
     }
 
     static onRender(engine, token) {
@@ -822,7 +856,7 @@ class GopageTag extends Tag {
         }
 
         const text = token.args[1];
-        const keep = token.args[2] !== undefined;
+        const keep = token.specifics.includes("keep");
 
         let button = document.createElement("div");
         button.classList.add("button");
@@ -844,10 +878,12 @@ class ForcePageTag extends Tag {
     static tagName = "$page";
 
     static onUse(engine, token) {
-        const [pageName, keep] = token.args;
+        const [pageName] = token.args;
 
+        if (pageName === undefined) throw new SuperTypeError("Missing page name");
         pageName.check("string");
-        if(keep !== undefined) keep.checkSpecific("keep");
+        Tag.checkMaxArgs(token.args, 1);
+        const keep = Tag.readSpecific(token.specifics, "keep");
 
         if (engine.pages[pageName.value] === undefined) throw new SuperTypeError(`Page not found: ${pageName.value}`);
 
@@ -861,14 +897,15 @@ class ColorTag extends Tag {
 
     static onUse(engine, token) {
         const value = token.args[0];
-        if (value === undefined) throw new SuperTypeError("Missing color value");
+        const reset = Tag.readSpecific(token.specifics, "reset") === "reset";
 
-        if (!value.is("color") && !value.equalsSpecific("reset")) throw new SuperTypeError(`Invalid color value: Expected color or reset, got ${value.type}`);
-
-        if (value.is("color")) {
-            engine.state.currentColor = value.value;
-        } else if (value.equalsSpecific("reset")) {
+        if (reset) {
+            Tag.checkMaxArgs(token.args, 0);
             engine.state.currentColor = engine.header.textColor;
+        } else {
+            if (value === undefined) throw new SuperTypeError("Missing color value");
+            if (!value.is("color")) throw new SuperTypeError(`Invalid color value: Expected color or reset, got ${value.type}`);
+            engine.state.currentColor = value.value;
         }
 
         engine.resetSpanTextStyle();
@@ -880,14 +917,15 @@ class BgTag extends Tag {
 
     static onUse(engine, token) {
         const value = token.args[0];
-        if (value === undefined) throw new SuperTypeError("Missing background color value");
+        const reset = Tag.readSpecific(token.specifics, "reset") === "reset";
 
-        if (!value.is("color") && !value.equalsSpecific("reset")) throw new SuperTypeError(`Invalid background color value: Expected color or reset, got ${value.type}`);
-
-        if (value.is("color")) {
-            engine.state.currentBg = value.value;
-        } else if (value.equalsSpecific("reset")) {
+        if (reset) {
+            Tag.checkMaxArgs(token.args, 0);
             engine.state.currentBg = engine.header.backgroundColor;
+        } else {
+            if (value === undefined) throw new SuperTypeError("Missing background color value");
+            if (!value.is("color")) throw new SuperTypeError(`Invalid background color value: Expected color or reset, got ${value.type}`);
+            engine.state.currentBg = value.value;
         }
 
         engine.resetSpanTextStyle();
@@ -910,15 +948,15 @@ class SpeedTag extends Tag {
 
     static onUse(engine, token) {
         const value = token.args[0];
-        const option = token.args[1];
 
         if (value === undefined) throw new SuperTypeError("Missing speed value");
 
         value.check("number");
-        if (option) option.checkSpecific("override");
+        Tag.checkMaxArgs(token.args, 1);
+        const override = Tag.readSpecific(token.specifics, "override");
 
         engine.header.charDelay = value.value;
-        if (option != undefined) engine.state.tagSpeedOverride = true;
+        if (override !== undefined) engine.state.tagSpeedOverride = true;
     }
 }
 
@@ -937,10 +975,11 @@ class RepeatTag extends Tag {
     static blockOpenArgsPattern = String.raw`-?\d+(?:\.\d+)?(?:\s+instant)?`;
 
     static extractBlock(rawArgs, content, ctx) {
-        const [count, instant] = rawArgs.map(arg => TagArgument.parse(arg));
+        const { args, specifics } = TagArgument.parseAll(rawArgs);
+        const [count] = args;
+        const instant = Tag.readSpecific(specifics, "instant");
 
         count.check("number");
-        if(instant !== undefined) instant.checkSpecific("instant");
 
         const tokens = ctx.engine.tokenize(content);
 
@@ -956,15 +995,17 @@ class RepeatTag extends Tag {
     }
 
     static onTokenization(rawArgs, ctx) {
-        const args = rawArgs.map(arg => TagArgument.parse(arg));
-        const [value, count, instant] = args;
+        const parsed = TagArgument.parseAll(rawArgs);
+        const [value, count] = parsed.args;
+
+        if (value === undefined) throw new SuperTypeError("Missing repeat value");
+        if (count === undefined) throw new SuperTypeError("Missing repeat count");
 
         value.check("string");
         count.check("number");
+        Tag.checkMaxArgs(parsed.args, 2);
 
-        if (instant !== undefined) instant.checkSpecific("instant");
-
-        if (instant === undefined || instant.value === false) {
+        if (Tag.readSpecific(parsed.specifics, "instant") === undefined) {
             for (let i = 0; i < count.value; i++) {
                 ctx.queue.push({
                     type: "character",
@@ -975,7 +1016,7 @@ class RepeatTag extends Tag {
             return false;
         }
 
-        return args;
+        return parsed;
     }
 
     static onUse(engine, token) {
@@ -988,7 +1029,7 @@ class ForceInstantTag extends Tag {
     static tagName = "$instant";
 
     static onUse(engine, token) {
-        engine.tagIOHandle(token.args[0], () => {
+        engine.tagIOHandle(token, () => {
             engine.state.userInstantOverride = true;
         }, () => {
             engine.state.userInstantOverride = false;
@@ -1001,24 +1042,23 @@ class NewlineTag extends Tag {
     static tagName = "newline";
 
     static onUse(engine, token) {
-        let instant = token.args[0];
-        if (instant !== undefined) instant.checkSpecific("instant");
-        if (instant === undefined) instant = false;
+        Tag.checkMaxArgs(token.args, 0);
+        const instant = Tag.readSpecific(token.specifics, "instant");
 
-        if (instant == false) engine.addRenderTime(engine.state.newlineDelay);
+        if (instant === undefined) engine.addRenderTime(engine.state.newlineDelay);
         engine.state.scrollCount = engine.maxScrollCount;
         engine.state.lineWidth = 0;
         engine.state.inWord = false;
     }
 
     static onTokenization(rawArgs, ctx) {
-        const args = rawArgs.map(arg => TagArgument.parse(arg));
-        const mode = args[0];
+        const parsed = TagArgument.parseAll(rawArgs);
+        Tag.checkMaxArgs(parsed.args, 0);
 
         // make sticky the default. rename old to "eagerly"
-        if (mode !== undefined) mode.checkSpecific("instant", "sticky");
+        const mode = Tag.readSpecific(parsed.specifics, "instant", "sticky");
 
-        if (mode === undefined || mode.equalsSpecific("instant")) return args;
+        if (mode !== "sticky") return parsed;
 
         // sticky: pay the newline delay first, then break instantly
         ctx.queue.push({
@@ -1032,7 +1072,8 @@ class NewlineTag extends Tag {
         ctx.queue.push({
             type: "tag",
             name: "newline",
-            args: [new TagArgument("specific", "instant")]
+            args: [],
+            specifics: ["instant"]
         });
 
         return false;
@@ -1047,12 +1088,12 @@ class LinebreakTag extends Tag {
     static tagName = "linebreak";
 
     static onUse(engine, token) {
-        const mode = token.args[0];
-        if (mode !== undefined) mode.checkSpecific("instant", "sticky");
+        Tag.checkMaxArgs(token.args, 0);
+        const mode = Tag.readSpecific(token.specifics, "instant", "sticky");
 
         if (mode === undefined) {
             engine.addRenderTime(engine.state.newlineDelay);
-        } else if (mode.equalsSpecific("sticky")) {
+        } else if (mode === "sticky") {
             engine.state.stickyDelay += engine.state.newlineDelay;
         }
 
@@ -1062,12 +1103,12 @@ class LinebreakTag extends Tag {
     }
 
     static onTokenization(rawArgs, ctx) {
-        const args = rawArgs.map(arg => TagArgument.parse(arg));
-        const mode = args[0];
+        const parsed = TagArgument.parseAll(rawArgs);
+        Tag.checkMaxArgs(parsed.args, 0);
 
-        if (mode !== undefined) mode.checkSpecific("instant", "sticky");
+        const mode = Tag.readSpecific(parsed.specifics, "instant", "sticky");
 
-        if (mode === undefined || mode.equalsSpecific("instant")) return args;
+        if (mode !== "sticky") return parsed;
 
         // sticky: pay the newline delay first, then break instantly
         ctx.queue.push({
@@ -1081,7 +1122,8 @@ class LinebreakTag extends Tag {
         ctx.queue.push({
             type: "tag",
             name: "linebreak",
-            args: [new TagArgument("specific", "instant")]
+            args: [],
+            specifics: ["instant"]
         });
 
         return false;
@@ -1108,34 +1150,24 @@ class SleepTag extends Tag {
 class GlitchTag extends Tag {
     static tagName = "glitch";
 
-    // See JitterTag for why this expansion must happen once at tokenize
-    // time rather than every time onUse fires.
     static onTokenization(rawArgs, ctx) {
-        const args = rawArgs.map(arg => TagArgument.parse(arg));
-
-        let value = args[0];
-        let group = args[1];
-
-        if (value === undefined) {
-            throw new SuperTypeError("Missing glitch value");
-        }
+        const parsed = TagArgument.parseAll(rawArgs);
+        const [value, speed] = parsed.args;
 
         value.check("number");
+        speed.check("number");
 
-        if (group !== undefined) {
-            group.checkSpecific("group");
-            return args;
-        }
+        Tag.checkMaxArgs(parsed.args, 1);
+
+        if (Tag.readSpecific(parsed.specifics, "group") !== undefined) return parsed;
 
         // expand temporary glitches into group glitches
         for (let i = 0; i < value.value; i++) {
             ctx.queue.push({
                 type: "tag",
                 name: "glitch",
-                args: [
-                    new TagArgument("number", 1),
-                    new TagArgument("specific", "group")
-                ],
+                args: [new TagArgument("number", 1)],
+                specifics: ["group"],
             });
         }
 
@@ -1165,25 +1197,21 @@ class JitterTag extends Tag {
     static jitters = {};
 
     static onTokenization(rawArgs, ctx) {
-        const args = rawArgs.map(arg => TagArgument.parse(arg));
-
-        const value = args[0];
-        const strength = args[1];
-        let third = args[2];
+        const parsed = TagArgument.parseAll(rawArgs);
+        const [value, strength] = parsed.args;
 
         if (value === undefined) throw new SuperTypeError("Missing jitter value");
         if (strength === undefined) throw new SuperTypeError("Missing jitter strength");
 
         value.check("string");
         strength.check("number");
+        Tag.checkMaxArgs(parsed.args, 2);
 
-        if (third !== undefined) third.checkSpecific("group", "shared");
+        const mode = Tag.readSpecific(parsed.specifics, "group", "shared");
 
-        if (third !== undefined && third.equalsSpecific("group")) {
-            return args;
-        }
+        if (mode === "group") return parsed;
 
-        const sharedID = third !== undefined && third.equalsSpecific("shared")
+        const sharedID = mode === "shared"
             ? Math.random().toString(36).substr(2, 9)
             : undefined;
 
@@ -1193,9 +1221,9 @@ class JitterTag extends Tag {
                 name: "jitter",
                 args: [
                     new TagArgument("string", ch),
-                    new TagArgument("number", strength.value),
-                    new TagArgument("specific", "group")
+                    new TagArgument("number", strength.value)
                 ],
+                specifics: ["group"],
             };
 
             if (sharedID !== undefined) tagToken.sharedID = sharedID;
@@ -1231,7 +1259,7 @@ class UnscrambleTag extends Tag {
     static unscrambles = {};
 
     static onTokenization(rawArgs, ctx) {
-        const args = rawArgs.map(arg => TagArgument.parse(arg));
+        const { args } = TagArgument.parseAll(rawArgs);
         const [value, num1, num2] = args;
 
         if (value === undefined) throw new SuperTypeError("Missing unscramble value");
@@ -1327,7 +1355,7 @@ class ForceSeparateTag extends Tag {
 
     static onUse(engine, token) {
 
-        engine.tagIOHandle(token.args[0], () => {
+        engine.tagIOHandle(token, () => {
             engine.state.separateElements = true;
         }, () => {
             engine.state.separateElements = false;
@@ -1339,7 +1367,7 @@ class GradientTag extends Tag {
     static tagName = "gradient";
 
     static onTokenization(rawArgs, ctx) {
-        const args = rawArgs.map(arg => TagArgument.parse(arg));
+        const { args } = TagArgument.parseAll(rawArgs);
         const [text, css] = args;
 
         if (text === undefined) throw new SuperTypeError("Missing gradient text");
@@ -1554,6 +1582,7 @@ class AccuracyTag extends Tag {
     static onUse(engine, token) {
         const value = token.args[0];
 
+        if (value === undefined) throw new SuperTypeError("Missing accuracy value");
         value.check("number");
 
         if(value.value < 0 || value.value > 1) throw new SuperTypeError(`Invalid accuracy value: Expected number between 0 and 1, got ${value.value}`);
@@ -1568,7 +1597,12 @@ class PageTag extends Tag {
     static routeToPage(engine, token, index) {
         const arg = token.args[0];
 
-        if (arg === undefined) throw new SuperTypeError(`Missing page name at token index ${index}`);
+        const specific = Tag.readSpecific(token.specifics, "end");
+
+        if (arg === undefined) {
+            if (specific === "end") return "root";
+            throw new SuperTypeError(`Missing page name at token index ${index}`);
+        }
 
         if (arg.type === "string") {
             const name = arg.value;
@@ -1584,10 +1618,6 @@ class PageTag extends Tag {
             engine.pages[name] = [];
 
             return name;
-        }
-
-        if (arg.type === "specific" && arg.value === "end") {
-            return "root";
         }
 
         throw new SuperTypeError(`Invalid page argument token index ${index}: Expected String or end, got ${arg.type}`);
@@ -1706,25 +1736,15 @@ export class SuperType {
             value = value.trim();
 
             // number
-            if (/^-?\d+(\.\d+)?$/.test(value)) {
-                return Number(value);
-            }
+            if (/^-?\d+(\.\d+)?$/.test(value)) return Number(value);
 
 
             // boolean
-            if (value === "true") {
-                return true;
-            }
-
-            if (value === "false") {
-                return false;
-            }
-
+            if (value === "true") return true;
+            if (value === "false") return false;
 
             // hex color
-            if (/^#[0-9a-fA-F]{6}$/.test(value)) {
-                return new Color(value).toString();
-            }
+            if (/^#[0-9a-fA-F]{6}$/.test(value)) return new Color(value).toString();
 
 
             // RGB color
@@ -1745,9 +1765,7 @@ export class SuperType {
 
 
             // string
-            if (value.startsWith('"') && value.endsWith('"')) {
-                return value.slice(1, -1);
-            }
+            if (value.startsWith('"') && value.endsWith('"')) return value.slice(1, -1);
 
 
             addError(lineIdx, colIdx, `Invalid value: ${value}`);
@@ -2925,6 +2943,10 @@ export class SuperType {
 
         const TagClass = SuperType.tags.get(token.name) ?? Tag;
 
+        // tokens inserted by hand (e.g. payloads) may omit either array
+        token.args ??= [];
+        token.specifics ??= [];
+
         const result = TagClass.onUse(this, token);
 
         if (result === false) return;
@@ -3193,7 +3215,7 @@ export class SuperType {
                             const result = TagClass.onTokenization(parts, ctx);
 
                             if (result !== false) {
-                                push({ type: "tag", name, args: result });
+                                push({ type: "tag", name, args: result.args, specifics: result.specifics });
                             }
                         } catch (err) {
                             console.error(
@@ -3216,7 +3238,8 @@ export class SuperType {
                     push({
                         type: "tag",
                         name: "newline",
-                        args: [new TagArgument("specific", "instant")]
+                        args: [],
+                        specifics: ["instant"]
                     });
 
                     i++;
@@ -3311,25 +3334,17 @@ export class SuperType {
     }
 
     /**
-     * Handles a tag that has an on/off state, calling the appropriate function based on the argument. If argument is undefined, it will call the ifOnFunction.
-     * @param {TagArgument | undefined} argument - The argument passed to the tag.
-     * @param {Function} ifOnFunction - The function to call if the argument is "on" or undefined.
-     * @param {Function} ifOffFunction - The function to call if the argument is "off".
+     * Handles a tag that has an on/off state, calling the appropriate function based on its specific. With no specific, it calls ifOnFunction.
+     * @param {{args: TagArgument[], specifics: string[]}} token
+     * @param {Function} ifOnFunction - The function to call if the specific is "on" or absent.
+     * @param {Function} ifOffFunction - The function to call if the specific is "off".
      * @returns {void}
      */
-    tagIOHandle(argument, ifOnFunction, ifOffFunction){
-        let ifOn = false;
+    tagIOHandle(token, ifOnFunction, ifOffFunction){
+        Tag.checkMaxArgs(token.args, 0);
 
-        if(argument === undefined) ifOn = true;
-        else {
-            argument.checkSpecific("on", "off");
-
-            if(argument.equalsSpecific("on")) ifOn = true;
-            else if(argument.equalsSpecific("off")) ifOn = false;
-        }
-
-        if(ifOn) ifOnFunction();
-        else if(!ifOn) ifOffFunction();
+        if (Tag.readSpecific(token.specifics, "on", "off") === "off") ifOffFunction();
+        else ifOnFunction();
     }
 
     /**

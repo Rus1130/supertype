@@ -37,7 +37,7 @@ Specific : group
            etc...
          | I/O
            This specific type means that the tag accepts both the on and off specific.
-           If no specific is present, it will default to on.
+           If no specific is present, it will default to on.    
 ```
 
 ## None
@@ -84,7 +84,8 @@ customDelays - An object that maps characters to their custom delays. For exampl
 ```
 
 ## Tags
-`label<Type>` is used to show the type of the value that is expected for that specific label. For example, `speed delay<Number>` means that the `delay` value must be a `Number`. If something is followed by `?`, it means that the value is optional.  A `_` shows that the argument is positional and corresponds to the second argument, third argument, etc., rather than having a label. For example, `tagName count<Number> _ instant` means that `instant` must be the third argument to `tagName`.
+`label<Type>` is used to show the type of the value that is expected for that specific label. For example, `speed delay<Number>` means that the `delay` value must be a `Number`. If something is followed by `?`, it means that the value is optional.
+Specifics may occur anywhere in the tag, as long as they are after the non-specific arguments.
 
 ### Text
 Displays text in various ways.
