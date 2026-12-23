@@ -386,73 +386,16 @@ class UseTag extends Tag {
     }
 
     /**
-     * Finds the matching `[@use end]` for the `[@use ...]` opening at
-     * openIndex. Only uses of mixins containing <Content> count as openers,
-     * so inline uses nested inside the content are ignored.
-     * @returns {{start: number, end: number} | null}
+     * Expands one use of a mixin: substitutes typed placeholders (<String>,
+     * <Number:2>, ...) with the given arguments and, if `content` is not
+     * null, replaces <Content> (outside of tags) with it.
+     * @param {string} name mixin name (for error messages)
+     * @param {string} mixinBody
+     * @param {TagArgument[]} substitutions
+     * @param {string | null} content
+     * @returns {string}
      */
-    static findBlockEnd(engine, body, openIndex) {
-        const openEnd = engine.findTagEnd(body, openIndex);
-        if (openEnd === -1) return null;
-
-        let depth = 1;
-        let i = openEnd + 1;
-
-        while (i < body.length) {
-            if (body[i] === "\\") { i += 2; continue; }
-            if (body[i] !== "[") { i++; continue; }
-
-            const end = engine.findTagEnd(body, i);
-            if (end === -1) { i++; continue; }
-
-            const parts = body.slice(i + 1, end).trim().match(/(?:[^\s"]+|"[^"]*")+/g) ?? [];
-
-            if (parts[0] === "@use") {
-                if (parts[1] === "end") {
-                    depth--;
-                    if (depth === 0) return { start: i, end };
-                } else {
-                    const mixin = engine.mixins[(parts[1] ?? "").replace(/^"|"$/g, "")];
-                    if (mixin !== undefined && UseTag.hasContent(mixin)) depth++;
-                }
-            }
-
-            i = end + 1;
-        }
-
-        return null;
-    }
-
-    static onTokenization(rawArgs, ctx) {
-        const { args, specifics } = TagArgument.parseAll(rawArgs, this.argAmount);
-
-        if (Tag.readSpecific(specifics, "end") === "end") {
-            throw new SuperTypeError("Unexpected [@use end] with no matching wrapped [@use]");
-        }
-
-        const nameArg = args[0];
-        nameArg.check("string");
-
-        const mixinBody = ctx.engine.mixins[nameArg.value];
-        if (mixinBody === undefined) {
-            throw new SuperTypeError(`Mixin not found: ${nameArg.value}`);
-        }
-
-        let content = null;
-
-        if (UseTag.hasContent(mixinBody)) {
-            const close = UseTag.findBlockEnd(ctx.engine, ctx.body, ctx.index);
-            if (close === null) {
-                throw new SuperTypeError(`Mixin "${nameArg.value}" uses <Content> but has no matching [@use end]`);
-            }
-
-            const openEnd = ctx.engine.findTagEnd(ctx.body, ctx.index);
-            content = ctx.body.slice(openEnd + 1, close.start);
-            ctx.skipTo = close.end + 1;
-        }
-
-        const substitutions = args.slice(1);
-
+    static expand(name, mixinBody, substitutions, content) {
         let expanded = "";
         let argIndex = 0;
 
@@ -532,7 +475,7 @@ class UseTag extends Tag {
                 if (explicitIndex !== null) {
                     if (explicitIndex < 1) {
                         throw new SuperTypeError(
-                            `Mixin "${nameArg.value}" placeholder <${typeName}:${explicitIndex}> index must be >= 1`
+                            `Mixin "${name}" placeholder <${typeName}:${explicitIndex}> index must be >= 1`
                         );
                     }
 
@@ -549,7 +492,7 @@ class UseTag extends Tag {
                             value = defaultValue;
                         } else {
                             throw new SuperTypeError(
-                                `Mixin "${nameArg.value}" expected at least ${explicitIndex} ${matched} argument(s), got ${matchingArgs.length}`
+                                `Mixin "${name}" expected at least ${explicitIndex} ${matched} argument(s), got ${matchingArgs.length}`
                             );
                         }
                     }
@@ -564,7 +507,7 @@ class UseTag extends Tag {
                             value = defaultValue;
                         } else {
                             throw new SuperTypeError(
-                                `Mixin "${nameArg.value}" expected argument #${argIndex + 1}`
+                                `Mixin "${name}" expected argument #${argIndex + 1}`
                             );
                         }
                     } else {
@@ -616,6 +559,136 @@ class UseTag extends Tag {
             }
 
             expanded += ch;
+        }
+
+
+        return expanded;
+    }
+
+    static lookupMixin(engine, nameText) {
+        return engine.mixins[(nameText ?? "").replace(/^"|"$/g, "")];
+    }
+
+    /**
+     * Replaces every <Content> in `text` that sits outside a tag and
+     * outside a nested [@use] block (those belong to the nested block).
+     * @returns {{text: string, found: boolean}}
+     */
+    static fillContent(engine, text, replacement) {
+        let out = "";
+        let found = false;
+        let i = 0;
+
+        while (i < text.length) {
+            if (text[i] === "\\" && i + 1 < text.length) {
+                out += text[i] + text[i + 1];
+                i += 2;
+                continue;
+            }
+
+            if (text[i] === "[") {
+                const tag = engine.readTag(text, i);
+
+                if (tag !== null) {
+                    const close = tag.name === "@use" ? UseTag.findBlockEnd(engine, text, i) : null;
+                    const stop = close === null ? tag.end : close.end;
+                    out += text.slice(i, stop + 1);
+                    i = stop + 1;
+                    continue;
+                }
+            }
+
+            if (text.startsWith(UseTag.CONTENT_PLACEHOLDER, i)) {
+                out += replacement;
+                found = true;
+                i += UseTag.CONTENT_PLACEHOLDER.length;
+                continue;
+            }
+
+            out += text[i++];
+        }
+
+        return { text: out, found };
+    }
+
+    /**
+     * Finds the `[@use end]` matching the `[@use ...]` at openIndex, or
+     * null if that use is not a block. A use is a block when
+     *   - its mixin contains <Content> (the block body fills the mixin), or
+     *   - the block body contains <Content> (the mixin fills the block).
+     * Nested uses only count as openers if they are blocks themselves.
+     * @returns {{start: number, end: number, openEnd: number} | null}
+     */
+    static findBlockEnd(engine, body, openIndex) {
+        const open = engine.readTag(body, openIndex);
+        if (open === null || open.name !== "@use" || open.parts[0] === "end") return null;
+
+        const mixin = UseTag.lookupMixin(engine, open.parts[0]);
+        if (mixin === undefined) return null;
+
+        let depth = 1;
+
+        const close = engine.scanTags(body, open.end + 1, tag => {
+            if (tag.name !== "@use") return undefined;
+
+            if (tag.parts[0] === "end") {
+                return --depth === 0 ? tag : undefined;
+            }
+
+            if (UseTag.findBlockEnd(engine, body, tag.start) !== null) depth++;
+            return undefined;
+        });
+
+        if (close === null) return null;
+
+        if (!UseTag.hasContent(mixin)) {
+            const inner = body.slice(open.end + 1, close.start);
+            if (!UseTag.fillContent(engine, inner, "").found) return null;
+        }
+
+        return { start: close.start, end: close.end, openEnd: open.end };
+    }
+
+    static onTokenization(rawArgs, ctx) {
+        const { args, specifics } = TagArgument.parseAll(rawArgs, this.argAmount);
+
+        if (Tag.readSpecific(specifics, "end") === "end") {
+            throw new SuperTypeError("Unexpected [@use end] with no matching wrapped [@use]");
+        }
+
+        const nameArg = args[0];
+        nameArg.check("string");
+
+        const mixinBody = ctx.engine.mixins[nameArg.value];
+        if (mixinBody === undefined) {
+            throw new SuperTypeError(`Mixin not found: ${nameArg.value}`);
+        }
+
+        const hasContent = UseTag.hasContent(mixinBody);
+        const close = UseTag.findBlockEnd(ctx.engine, ctx.body, ctx.index);
+
+        if (close === null && hasContent) {
+            throw new SuperTypeError(`Mixin "${nameArg.value}" uses <Content> but has no matching [@use end]`);
+        }
+
+        let block = null;
+
+        if (close !== null) {
+            block = ctx.body.slice(close.openEnd + 1, close.start);
+            ctx.skipTo = close.end + 1;
+        }
+
+        const substitutions = args.slice(1);
+        let expanded;
+
+        if (hasContent) {
+            // mixin wraps the block: the block body fills the mixin's <Content>
+            expanded = UseTag.expand(nameArg.value, mixinBody, substitutions, block);
+        } else {
+            expanded = UseTag.expand(nameArg.value, mixinBody, substitutions, null);
+
+            // block wraps the mixin: the mixin's output fills the block's <Content>
+            if (block !== null) expanded = UseTag.fillContent(ctx.engine, block, expanded).text;
         }
 
         expanded = expanded.replace(/\n[ \t]+/g, "\n");
@@ -1635,11 +1708,12 @@ class MixinTag extends Tag {
     static tagName = "mixin";
 
     static extractBlock(rawArgs, content, ctx) {
-        const nameArg = rawArgs[0];
-        if (nameArg === undefined) throw new SuperTypeError("Missing mixin name");
+        const args = TagArgument.parseAll(rawArgs).args;
 
-        const name = nameArg.replace(/^"|"$/g, "");
+        const name = args[0];
 
+        name.check("string")
+        
         if (ctx.engine.mixins[name] !== undefined) {
             throw new SuperTypeError(`Duplicate mixin name: ${name}`);
         }
@@ -2442,7 +2516,7 @@ export class SuperType {
 
             while ((match = re.exec(body)) !== null) {
                 const [fullMatch, rawArgsStr, content] = match;
-                const rawArgs = (rawArgsStr ?? "").match(/(?:[^\s"]+|"[^"]*")+/g) ?? [];
+                const rawArgs = SuperType.splitParts(rawArgsStr);
 
                 const replacement = (await TagClass.extractBlock(rawArgs, content, { engine: this })) ?? "";
 
@@ -2486,7 +2560,7 @@ export class SuperType {
 
             while ((match = re.exec(body)) !== null) {
                 const [fullMatch, rawArgsStr, content] = match;
-                const rawArgs = (rawArgsStr ?? "").match(/(?:[^\s"]+|"[^"]*")+/g) ?? [];
+                const rawArgs = SuperType.splitParts(rawArgsStr);
 
                 const result = TagClass.extractBlock(rawArgs, content, { engine: this });
 
@@ -3126,6 +3200,50 @@ export class SuperType {
         }
     }
 
+    /** Splits raw tag text into whitespace-separated parts, keeping "quoted strings" whole. */
+    static splitParts(text) {
+        return (text ?? "").match(/(?:[^\s"]+|"[^"]*")+/g) ?? [];
+    }
+
+    /**
+     * Reads the tag whose `[` is at index i.
+     * @returns {{start: number, end: number, name: string, parts: string[]} | null}
+     *   end is the index of the closing `]`; parts excludes the name.
+     */
+    readTag(body, i) {
+        const end = this.findTagEnd(body, i);
+        if (end === -1) return null;
+
+        const parts = SuperType.splitParts(body.slice(i + 1, end).trim());
+        const name = parts.shift();
+
+        return { start: i, end, name, parts };
+    }
+
+    /**
+     * Walks every tag in body from `from`, skipping backslash-escaped
+     * characters. Stops at and returns the first non-undefined value the
+     * visitor returns; null if it never returns one.
+     */
+    scanTags(body, from, visit) {
+        let i = from;
+
+        while (i < body.length) {
+            if (body[i] === "\\") { i += 2; continue; }
+            if (body[i] !== "[") { i++; continue; }
+
+            const tag = this.readTag(body, i);
+            if (tag === null) { i++; continue; }
+
+            const result = visit(tag);
+            if (result !== undefined) return result;
+
+            i = tag.end + 1;
+        }
+
+        return null;
+    }
+
     findTagEnd(body, openIndex) {
         let i = openIndex + 1;
         let inDoubleString = false;
@@ -3204,12 +3322,10 @@ export class SuperType {
             }
 
             if (body[i] === "[" && !inDoubleString) {
-                const end = this.findTagEnd(body, i);
+                const tag = this.readTag(body, i);
 
-                if (end !== -1) {
-                    const content = body.slice(i + 1, end).trim();
-                    const parts = content.match(/(?:[^\s"]+|"[^"]*")+/g) ?? [];
-                    const name = parts.shift();
+                if (tag !== null) {
+                    const { end, name, parts } = tag;
 
                     const isRawEnd = name === "raw" && parts.length === 1 && parts[0] === "end";
 
