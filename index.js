@@ -2085,11 +2085,9 @@ export class SuperType {
         }
 
         let hash = 0x49dcb12a0beff322n;
-
-        let truncated = this.data.slice(0, 128);
-
-        for (let i = 0; i < truncated.length; i++) {
-            hash ^= BigInt(truncated.charCodeAt(i));
+        
+        for (let i = 0; i < this.data.length; i++) {
+            hash ^= BigInt(this.data.charCodeAt(i));
             hash = BigInt.asUintN(64, hash * 0x100000001b3n);
         }
 
