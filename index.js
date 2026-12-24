@@ -1105,8 +1105,6 @@ class SpeedDefaultTag extends Tag {
 }
 SpeedDefaultTag.register();
 
-
-
 class RepeatTag extends Tag {
     static tagName = "repeat";
     static argAmount = 2;
@@ -1805,6 +1803,82 @@ class ForceScrollTag extends Tag {
     }
 }
 ForceScrollTag.register();
+
+class BoldTag extends Tag {
+    static tagName = "bold";
+    static argAmount = 1;
+
+    static onTokenization(rawArgs, ctx){
+        const { args, specifics } = TagArgument.parseAll(rawArgs, this.argAmount);
+        const token = { specifics }
+
+        ctx.engine.tagIOHandle(token, () => {
+            ctx.queue.push({ type: "style", value: "bold" });
+        }, () => {
+            ctx.queue.push({ type: "style", value: "bold" });
+        })
+
+        return false;
+    }
+}
+BoldTag.register();
+
+class ItalicTag extends Tag {
+    static tagName = "italic";
+    static argAmount = 1;
+
+    static onTokenization(rawArgs, ctx){
+        const { args, specifics } = TagArgument.parseAll(rawArgs, this.argAmount);
+        const token = { specifics }
+
+        ctx.engine.tagIOHandle(token, () => {
+            ctx.queue.push({ type: "style", value: "italic" });
+        }, () => {
+            ctx.queue.push({ type: "style", value: "italic" });
+        })
+
+        return false;
+    }
+}
+ItalicTag.register();
+
+class StrikeTag extends Tag {
+    static tagName = "strike";
+    static argAmount = 1;
+
+    static onTokenization(rawArgs, ctx){
+        const { args, specifics } = TagArgument.parseAll(rawArgs, this.argAmount);
+        const token = { specifics }
+
+        ctx.engine.tagIOHandle(token, () => {
+            ctx.queue.push({ type: "style", value: "strikethrough" });
+        }, () => {
+            ctx.queue.push({ type: "style", value: "strikethrough" });
+        })
+
+        return false;
+    }
+}
+StrikeTag.register();
+
+class UnderlineTag extends Tag {
+    static tagName = "underline";
+    static argAmount = 1;
+
+    static onTokenization(rawArgs, ctx){
+        const { args, specifics } = TagArgument.parseAll(rawArgs, this.argAmount);
+        const token = { specifics }
+
+        ctx.engine.tagIOHandle(token, () => {
+            ctx.queue.push({ type: "style", value: "underline" });
+        }, () => {
+            ctx.queue.push({ type: "style", value: "underline" });
+        })
+
+        return false;
+    }
+}
+UnderlineTag.register();
 
 export class SuperType {
     static MAX_CHARACTERS_PER_FRAME = 200;
@@ -3508,9 +3582,8 @@ export class SuperType {
      * @returns {void}
      */
     tagIOHandle(token, ifOnFunction, ifOffFunction){
-        Tag.checkMaxArgs(token.args, 0);
-
-        if (Tag.readSpecific(token.specifics, "on", "off") === "off") ifOffFunction();
+        if(token.type == "none") ifOnFunction();
+        else if (Tag.readSpecific(token.specifics, "on", "off") === "off") ifOffFunction();
         else ifOnFunction();
     }
 
@@ -3598,49 +3671,6 @@ export class SuperType {
         return await response.text();
     }
 }
-
-
-// for (const TagClass of [
-//     RawTag,
-//     IgnoreTag,
-//     InstantTag,
-//     RemoveLastTag,
-//     CustomTag,
-//     CustomRemoveTag,
-//     FunctionTag,
-//     TabTag,
-//     GopageTag,
-//     ColorTag,
-//     BgTag,
-//     SpeedTag,
-//     SpeedDefaultTag,
-//     NewlineTag,
-//     LinebreakTag,
-//     SleepTag,
-//     GlitchTag,
-//     PageTag,
-//     JitterTag,
-//     MixinTag,
-//     UseTag,
-//     SwapTag,
-//     RepeatTag,
-//     ImportTag,
-//     ResetColorsTag,
-//     UnscrambleTag,
-//     AccuracyTag,
-//     BangPayloadTag,
-//     GradientTag,
-//     ForceSeparateTag,
-//     ForceInstantTag,
-//     ForceStartTag,
-//     ForcePageTag,
-//     ForceScrollTag,
-//     BangNoopTag,
-//     TextSizeTag,
-//     BoldTag
-// ]) {
-//     SuperType.registerTag(TagClass);
-// }
 
 class Color {
     constructor(a, b, c) {

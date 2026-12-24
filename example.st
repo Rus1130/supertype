@@ -12,7 +12,7 @@ typewriter: {
     importExample.st
 [@import end]
 
-[bold]hi[bold off]
+[bold][strike][italic][underline]hi[bold off][strike off][italic off][underline off]
 
 WOW! this is normal text![newline]
     normally lines cannot start with whitespace.
