@@ -203,7 +203,7 @@ export class Tag {
      * `ctx.engine` is also available for immediate side effects on the engine
      * itself, e.g. toggling tokenizer state that affects how subsequent
      * characters get scanned (see RawTag - this must happen here rather than
-     * in onUse, since tokenize() runs once, eagerly, over the whole body
+     * in onUse, since tokenize() runs once, eager, over the whole body
      * before any animation/process() calls happen).
      *
      * @param {string[]} rawArgs
@@ -1174,7 +1174,7 @@ class NewlineTag extends Tag {
     static tagName = "newline";
 
     static onUse(engine, token) {
-        const mode = Tag.readSpecific(token.specifics, "instant", "eagerly");
+        const mode = Tag.readSpecific(token.specifics, "instant", "eager");
 
         if (mode !== "instant") engine.addRenderTime(engine.state.newlineDelay);
         engine.state.scrollCount = engine.maxScrollCount;
@@ -1185,9 +1185,9 @@ class NewlineTag extends Tag {
     static onTokenization(rawArgs, ctx) {
         const parsed = TagArgument.parseAll(rawArgs);
 
-        const mode = Tag.readSpecific(parsed.specifics, "instant", "eagerly", "sticky");
+        const mode = Tag.readSpecific(parsed.specifics, "instant", "eager", "sticky");
 
-        if (mode === "instant" || mode === "eagerly") return parsed;
+        if (mode === "instant" || mode === "eager") return parsed;
 
         // sticky (default): pay the newline delay first, then break instantly
         ctx.queue.push({
@@ -1218,7 +1218,7 @@ class LinebreakTag extends Tag {
     static tagName = "linebreak";
 
     static onUse(engine, token) {
-        const mode = Tag.readSpecific(token.specifics, "instant", "eagerly");
+        const mode = Tag.readSpecific(token.specifics, "instant", "eager");
 
         if (mode !== "instant") engine.addRenderTime(engine.state.newlineDelay);
 
@@ -1230,9 +1230,9 @@ class LinebreakTag extends Tag {
     static onTokenization(rawArgs, ctx) {
         const parsed = TagArgument.parseAll(rawArgs);
 
-        const mode = Tag.readSpecific(parsed.specifics, "instant", "eagerly", "sticky");
+        const mode = Tag.readSpecific(parsed.specifics, "instant", "eager", "sticky");
 
-        if (mode === "instant" || mode === "eagerly") return parsed;
+        if (mode === "instant" || mode === "eager") return parsed;
 
         // sticky (default): pay the newline delay first, then break instantly
         ctx.queue.push({
@@ -1877,7 +1877,7 @@ UnderlineTag.register();
 
 export class SuperType {
     static MAX_CHARACTERS_PER_FRAME = 200;
-    static SPECIFIC_TYPES = ["reset", "override", "default", "group", "end", "instant", "off", "shared", "fill", "keep", "on", "sticky", "eagerly"];
+    static SPECIFIC_TYPES = ["reset", "override", "default", "group", "end", "instant", "off", "shared", "fill", "keep", "on", "sticky", "eager"];
 
     static randomCharacters = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "!", "@", "#", "$", "%", "&", "\\", "<", ">", "?"];
 
