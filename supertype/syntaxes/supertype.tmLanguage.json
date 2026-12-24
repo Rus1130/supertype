@@ -96,7 +96,7 @@
         "mixinPlaceholder": {
             "patterns": [
                 {
-                    "match": "(?<!\\)<Content>",
+                    "match": "(?<!\\\\)<Content>",
                     "name": "param.mixin.st"
                 },
                 {
