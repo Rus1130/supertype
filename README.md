@@ -65,6 +65,7 @@ typewriter: {
     wordWrap: Number | Infinity
     previewMode: Boolean | false
     backToTop: Boolean | false
+    markdownStyling: Boolean | true
     customDelays: {
         String: Number
     }
@@ -81,6 +82,7 @@ wordWrap - The number of characters before the typewriter will wrap to the next 
 previewMode - Muh
 backToTop - If true, the typewriter will scroll to the top of the page when it is finished. Defaults to false.
 customDelays - An object that maps characters to their custom delays. For example, if you want the comma to have a delay of 500ms, you would set `customDelays: { ",": 500 }`.
+markdownStyling - If true, markdown styling can be used in the text. Defaults to true.
 ```
 
 ## Tags
@@ -136,6 +138,7 @@ Change the color of the text and background.
 | `[resetcolors]`           | Resets the text and background colors to the default. |
 | `[raw \]`                 | Renders the content as raw characters.                |
 | `[swap]`                  | Swaps the text and background colors.                 |
+| `[bold I/O]`                | Renders the content in bold.                        |
 
 ### Pages
 | Tag                                       | Description                                                                                                          |

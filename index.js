@@ -5,6 +5,29 @@ export class SuperTypeError extends Error {
     }
 }
 
+class TagRegistrar {
+    static tags = new Map();
+
+    /**
+     * Register a class-based tag. The class must define a static `tagName`.
+     * Any of `onTokenization`, `onUse`, `onRender` may be overridden; unimplemented
+     * hooks fall back to the defaults defined on the base Tag class.
+     *
+     * @param {typeof Tag} TagClass
+     */
+    static registerTag(TagClass) {
+        if (!TagClass.tagName) {
+            throw new SuperTypeError(`Tag class "${TagClass.name}" must define a static tagName`);
+        }
+
+        if (TagRegistrar.tags.has(TagClass.tagName)) {
+            throw new SuperTypeError(`Tag "${TagClass.tagName}" is already registered`);
+        }
+
+        TagRegistrar.tags.set(TagClass.tagName, TagClass);
+    }
+}
+
 export class TagArgument {
     /**
      * Argument of type "none", used to pad the argument array up to a tag's
@@ -337,6 +360,11 @@ export class Tag {
      * @type {string | null}
      */
     static blockOpenArgsPattern = null;
+
+
+    static register(){
+        TagRegistrar.registerTag(this);
+    }
 }
 
 class BangNoopTag extends Tag {
@@ -344,6 +372,7 @@ class BangNoopTag extends Tag {
 
     static onUse(engine, token) { }
 }
+BangNoopTag.register()
 
 class TextSizeTag extends Tag {
     static tagName = "textsize";
@@ -356,7 +385,7 @@ class TextSizeTag extends Tag {
 
         // first if its a specific default
         if (specific === "default") {
-            ctx.queue.push({ type: "style", value: "textSize", args: ["inherit"] });
+            ctx.queue.push({ type: "style", value: "textSize", args: [new TagArgument("string", ctx.engine.header.textSize)] });
         } else {
             value.check("number");
             ctx.queue.push({ type: "style", value: "textSize", args: [value] });
@@ -368,12 +397,14 @@ class TextSizeTag extends Tag {
 
     static onUse(engine, token) { };
 }
+TextSizeTag.register()
 
 class ForceStartTag extends Tag {
     static tagName = "$start";
 
     static onUse(engine, token) { }
 }
+ForceStartTag.register()
 
 class UseTag extends Tag {
     static tagName = "@use";
@@ -700,6 +731,7 @@ class UseTag extends Tag {
         return false;
     }
 }
+UseTag.register()
 
 class ImportTag extends Tag {
     static tagName = "@import";
@@ -733,6 +765,7 @@ class ImportTag extends Tag {
     static onUse(engine, token) {
     }
 }
+ImportTag.register()
 
 class RawTag extends Tag {
     static tagName = "raw";
@@ -748,6 +781,7 @@ class RawTag extends Tag {
 
     static onUse(engine, token) { }
 }
+RawTag.register()
 
 class IgnoreTag extends Tag {
     static tagName = "ignore";
@@ -760,6 +794,7 @@ class IgnoreTag extends Tag {
         })
     }
 }
+IgnoreTag.register()
 
 class InstantTag extends Tag {
     static tagName = "instant";
@@ -772,6 +807,7 @@ class InstantTag extends Tag {
         })
     }
 }
+InstantTag.register()
 
 class RemoveLastTag extends Tag {
     static tagName = "removelast";
@@ -837,6 +873,7 @@ class RemoveLastTag extends Tag {
         engine.resetSpanTextStyle();
     }
 }
+RemoveLastTag.register()
 
 class CustomTag extends Tag {
     static tagName = "custom";
@@ -856,6 +893,7 @@ class CustomTag extends Tag {
         else engine.header.customDelays[name.value] = delay.value;
     }
 }
+CustomTag.register()
 
 class CustomRemoveTag extends Tag {
     static tagName = "customremove";
@@ -870,6 +908,7 @@ class CustomRemoveTag extends Tag {
         delete engine.header.customDelays[name.value];
     }
 }
+CustomRemoveTag.register()
 
 class FunctionTag extends Tag {
     static tagName = "function";
@@ -888,6 +927,7 @@ class FunctionTag extends Tag {
         func(engine, token);
     }
 }
+FunctionTag.register()
 
 class TabTag extends Tag {
     static tagName = "tab";
@@ -910,6 +950,7 @@ class TabTag extends Tag {
         else engine.renderRaw("&nbsp;".repeat(value.value));
     }
 }
+TabTag.register()
 
 class GopageTag extends Tag {
     static tagName = "gopage";
@@ -964,6 +1005,7 @@ class GopageTag extends Tag {
         engine.appendToTarget(button);
     }
 }
+GopageTag.register()
 
 class ForcePageTag extends Tag {
     static tagName = "$page";
@@ -981,6 +1023,7 @@ class ForcePageTag extends Tag {
         engine.openPage(pageName.value);
     }
 }
+ForcePageTag.register()
 
 class ColorTag extends Tag {
     static tagName = "color";
@@ -1001,6 +1044,7 @@ class ColorTag extends Tag {
         engine.resetSpanTextStyle();
     }
 }
+ColorTag.register()
 
 class BgTag extends Tag {
     static tagName = "bg";
@@ -1021,6 +1065,7 @@ class BgTag extends Tag {
         engine.resetSpanTextStyle();
     }
 }
+BgTag.register()
 
 class ResetColorsTag extends Tag {
     static tagName = "resetcolors";
@@ -1032,6 +1077,7 @@ class ResetColorsTag extends Tag {
         engine.resetSpanTextStyle();
     }
 }
+ResetColorsTag.register()
 
 class SpeedTag extends Tag {
     static tagName = "speed";
@@ -1047,6 +1093,7 @@ class SpeedTag extends Tag {
         if (override !== undefined) engine.state.tagSpeedOverride = true;
     }
 }
+SpeedTag.register()
 
 class SpeedDefaultTag extends Tag {
     static tagName = "speeddefault";
@@ -1056,6 +1103,9 @@ class SpeedDefaultTag extends Tag {
         engine.state.tagSpeedOverride = false;
     }
 }
+SpeedDefaultTag.register();
+
+
 
 class RepeatTag extends Tag {
     static tagName = "repeat";
@@ -1069,8 +1119,6 @@ class RepeatTag extends Tag {
         const instant = Tag.readSpecific(specifics, "instant");
 
         count.check("number");
-
-        const tokens = ctx.engine.tokenize(content);
 
         let result = "";
 
@@ -1109,6 +1157,7 @@ class RepeatTag extends Tag {
         engine.renderCharacter(value.value.repeat(count.value), token.style);
     }
 }
+RepeatTag.register();
 
 class ForceInstantTag extends Tag {
     static tagName = "$instant";
@@ -1121,7 +1170,7 @@ class ForceInstantTag extends Tag {
         })
     }
 }
-
+ForceInstantTag.register();
 
 class NewlineTag extends Tag {
     static tagName = "newline";
@@ -1166,6 +1215,7 @@ class NewlineTag extends Tag {
         engine.renderRaw("<br>");
     }
 }
+NewlineTag.register();
 
 class LinebreakTag extends Tag {
     static tagName = "linebreak";
@@ -1214,6 +1264,7 @@ class LinebreakTag extends Tag {
         engine.renderRaw("<br><br>");
     }
 }
+LinebreakTag.register();
 
 class SleepTag extends Tag {
     static tagName = "sleep";
@@ -1226,6 +1277,7 @@ class SleepTag extends Tag {
         engine.addRenderTime(value.value);
     }
 }
+SleepTag.register();
 
 class GlitchTag extends Tag {
     static tagName = "glitch";
@@ -1269,6 +1321,7 @@ class GlitchTag extends Tag {
         }
     }
 }
+GlitchTag.register();
 
 class JitterTag extends Tag {
     static tagName = "jitter";
@@ -1328,7 +1381,7 @@ class JitterTag extends Tag {
         );
     }
 }
-
+JitterTag.register();
 
 class UnscrambleTag extends Tag {
     static tagName = "unscramble";
@@ -1426,6 +1479,7 @@ class UnscrambleTag extends Tag {
         engine.resetSpanTextStyle();
     }
 }
+UnscrambleTag.register();
 
 class ForceSeparateTag extends Tag {
     static tagName = "$separate";
@@ -1439,6 +1493,7 @@ class ForceSeparateTag extends Tag {
         })
     }
 } 
+ForceSeparateTag.register();
 
 class GradientTag extends Tag {
     static tagName = "gradient";
@@ -1622,6 +1677,7 @@ class GradientTag extends Tag {
         crimson: [220, 20, 60], turquoise: [64, 224, 208], lavender: [230, 230, 250]
     };
 }
+GradientTag.register();
 
 // 
 /**
@@ -1653,6 +1709,7 @@ class BangPayloadTag extends Tag {
         if(token.payload.onRender !== undefined) token.payload.onRender(engine, token);
     }
 }
+BangPayloadTag.register();
 
 class AccuracyTag extends Tag {
     static tagName = "accuracy";
@@ -1669,6 +1726,7 @@ class AccuracyTag extends Tag {
         engine.state.accuracy = value.value;
     }
 }
+AccuracyTag.register();
 
 class PageTag extends Tag {
     static tagName = "page";
@@ -1703,6 +1761,7 @@ class PageTag extends Tag {
         throw new SuperTypeError(`Invalid page argument token index ${index}: Expected String or end, got ${arg.type}`);
     }
 }
+PageTag.register();
 
 class MixinTag extends Tag {
     static tagName = "mixin";
@@ -1723,6 +1782,7 @@ class MixinTag extends Tag {
         return ""; // remove from the body entirely
     }
 }
+MixinTag.register();
 
 class SwapTag extends Tag {
     static tagName = "swap";
@@ -1735,6 +1795,7 @@ class SwapTag extends Tag {
         engine.state.currentColor = bg.toString();
     }
 }
+SwapTag.register();
 
 class ForceScrollTag extends Tag {
     static tagName = "$scroll";
@@ -1743,6 +1804,7 @@ class ForceScrollTag extends Tag {
         engine.state.scrollCount = engine.maxScrollCount;
     }
 }
+ForceScrollTag.register();
 
 export class SuperType {
     static MAX_CHARACTERS_PER_FRAME = 200;
@@ -1758,32 +1820,6 @@ export class SuperType {
      * Registry of tag name -> Tag class. Populated via SuperType.registerTag().
      */
     static tags = new Map();
-
-    /**
-     * Register a class-based tag. The class must define a static `tagName`.
-     * Any of `onTokenization`, `onUse`, `onRender` may be overridden; unimplemented
-     * hooks fall back to the defaults defined on the base Tag class.
-     *
-     * @param {typeof Tag} TagClass
-     */
-    static registerTag(TagClass) {
-        if (!TagClass.tagName) {
-            throw new SuperTypeError(`Tag class "${TagClass.name}" must define a static tagName`);
-        }
-
-        if (SuperType.tags.has(TagClass.tagName)) {
-            throw new SuperTypeError(`Tag "${TagClass.tagName}" is already registered`);
-        }
-
-        SuperType.tags.set(TagClass.tagName, TagClass);
-    }
-
-    /**
-     * Names of every currently registered tag.
-     */
-    static get AllTags() {
-        return [...SuperType.tags.keys()];
-    }
 
     static parseHeader(blockContent) {
         const lines = blockContent.split(/\r?\n/);
@@ -2574,6 +2610,10 @@ export class SuperType {
         return body;
     }
 
+    static copyTagsFromRegistrar(){
+        SuperType.tags = new Map(TagRegistrar.tags);
+    }
+
     /**
      * Runs beforeTokenization (see Tag) for every registered tag that
      * defines it. This fires once per tag class, immediately before
@@ -2595,6 +2635,7 @@ export class SuperType {
 
 
     async #setup(){
+        SuperType.copyTagsFromRegistrar();
         const start = this.data.indexOf("typewriter");
         const open = this.data.indexOf("{", start);
 
@@ -2645,6 +2686,7 @@ export class SuperType {
         if(this.header.newlineDelay === undefined) throw new SuperTypeError("Missing newlineDelay in header");
         if(this.header.textColor === undefined) throw new SuperTypeError("Missing textColor in header");
         if(this.header.backgroundColor === undefined) throw new SuperTypeError("Missing backgroundColor in header");
+        if(this.header.markdownStyling === undefined) this.header.markdownStyling = true;
         if(this.header.textSize === undefined) this.header.textSize = "inherit";
 
         if(this.header.customDelays === undefined) this.header.customDelays = {};
@@ -2731,7 +2773,7 @@ export class SuperType {
                     i--;
                 }
 
-                if(token.type === "character") {
+                if(token.type === "character" || token.type === "tag") {
                     token.style = {
                         "bold": styleStack.bold,
                         "italic": styleStack.italic,
@@ -3062,7 +3104,8 @@ export class SuperType {
         element.style.backgroundColor = this.state.currentBg;
         element.style.fontWeight = style.bold ? "bold" : "normal";
         element.style.fontStyle = style.italic ? "italic" : "normal";
-        element.style.fontSize = style.textSize ?? "";
+        const size = style.textSize;
+        element.style.fontSize = typeof size === "number" ? `${size}px` : size ?? "";
         
         // Build text-decoration correctly
         const decorations = [];
@@ -3382,7 +3425,7 @@ export class SuperType {
                 continue;
             }
 
-            if(body[i] === "*") {
+            if(body[i] === "*" && this.header.markdownStyling) {
                 push({
                     type: this.state.rawMode ? "character" : "style",
                     value: this.state.rawMode ? "*" : "bold"
@@ -3392,7 +3435,7 @@ export class SuperType {
                 continue;
             }
 
-            if(body[i] === "_") {
+            if(body[i] === "_" && this.header.markdownStyling) {
                 push({
                     type: this.state.rawMode ? "character" : "style",
                     value: this.state.rawMode ? "_" : "underline"
@@ -3402,7 +3445,7 @@ export class SuperType {
                 continue;
             }
 
-            if(body[i] === "-") {
+            if(body[i] === "-" && this.header.markdownStyling) {
                 push({
                     type: this.state.rawMode ? "character" : "style",
                     value: this.state.rawMode ? "-" : "strikethrough"
@@ -3412,7 +3455,7 @@ export class SuperType {
                 continue;
             }
 
-            if(body[i] === "/") {
+            if(body[i] === "/" && this.header.markdownStyling) {
                 push({
                     type: this.state.rawMode ? "character" : "style",
                     value: this.state.rawMode ? "/" : "italic"
@@ -3556,46 +3599,48 @@ export class SuperType {
     }
 }
 
-for (const TagClass of [
-    RawTag,
-    IgnoreTag,
-    InstantTag,
-    RemoveLastTag,
-    CustomTag,
-    CustomRemoveTag,
-    FunctionTag,
-    TabTag,
-    GopageTag,
-    ColorTag,
-    BgTag,
-    SpeedTag,
-    SpeedDefaultTag,
-    NewlineTag,
-    LinebreakTag,
-    SleepTag,
-    GlitchTag,
-    PageTag,
-    JitterTag,
-    MixinTag,
-    UseTag,
-    SwapTag,
-    RepeatTag,
-    ImportTag,
-    ResetColorsTag,
-    UnscrambleTag,
-    AccuracyTag,
-    BangPayloadTag,
-    GradientTag,
-    ForceSeparateTag,
-    ForceInstantTag,
-    ForceStartTag,
-    ForcePageTag,
-    ForceScrollTag,
-    BangNoopTag,
-    TextSizeTag,
-]) {
-    SuperType.registerTag(TagClass);
-}
+
+// for (const TagClass of [
+//     RawTag,
+//     IgnoreTag,
+//     InstantTag,
+//     RemoveLastTag,
+//     CustomTag,
+//     CustomRemoveTag,
+//     FunctionTag,
+//     TabTag,
+//     GopageTag,
+//     ColorTag,
+//     BgTag,
+//     SpeedTag,
+//     SpeedDefaultTag,
+//     NewlineTag,
+//     LinebreakTag,
+//     SleepTag,
+//     GlitchTag,
+//     PageTag,
+//     JitterTag,
+//     MixinTag,
+//     UseTag,
+//     SwapTag,
+//     RepeatTag,
+//     ImportTag,
+//     ResetColorsTag,
+//     UnscrambleTag,
+//     AccuracyTag,
+//     BangPayloadTag,
+//     GradientTag,
+//     ForceSeparateTag,
+//     ForceInstantTag,
+//     ForceStartTag,
+//     ForcePageTag,
+//     ForceScrollTag,
+//     BangNoopTag,
+//     TextSizeTag,
+//     BoldTag
+// ]) {
+//     SuperType.registerTag(TagClass);
+// }
 
 class Color {
     constructor(a, b, c) {
