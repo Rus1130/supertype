@@ -138,7 +138,11 @@ Change the color of the text and background.
 | `[resetcolors]`           | Resets the text and background colors to the default. |
 | `[raw \]`                 | Renders the content as raw characters.                |
 | `[swap]`                  | Swaps the text and background colors.                 |
-| `[bold I/O]`                | Renders the content in bold.                        |
+| `[bold I/O]`              | Renders the content in bold.                          |
+| `[italic I/O]`            | Renders the content in italics.                       |
+| `[strike I/O]`            | Renders the content in strike.                        |
+| `[underline I/O]`         | Renders the content in underline.                     |
+
 
 ### Pages
 | Tag                                       | Description                                                                                                          |
