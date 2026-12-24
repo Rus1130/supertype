@@ -91,25 +91,31 @@ Specifics may occur anywhere in the tag, as long as they are after the non-speci
 
 ### Text
 Displays text in various ways.
-| Tag                                          | Description                                                                                                      |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `[newline]`                                  | Creates a new line. Raw newlines are ignored in .st files.                                                       |
-| `[newline instant]`                          | Creates a new line instantly.                                                                                    |
-| `[newline sticky]`                           | Creates a new line that is rendered instantly, but it's delay is attached to the next displayable character.     |
-| `[linebreak]`                                | Two new lines for the timing of 1.                                                                               |
-| `[linebreak instant]`                        | Creates two new lines instantly.                                                                                 |
-| `[newline sticky]`                           | Creates two new lines that are rendered instantly, but it's delay is attached to the next displayable character. |
-| `[tab count<Number>]`                        | Inserts `count` spaces.                                                                                          |
-| `[tab count<Number> fill]`                   | Inserts `count` spaces. The spaces will be the background color.                                                 |
-| `[removelast count<Number>]`                 | Removes the last `count` rendered characters from the typewriter.                                                |
-| `[removelast count<Number> instant]`         | Removes the last `count` rendered characters from the typewriter instantly.                                      |
-| `[repeat str<String> count<Number>]`         | Repeats `str` `count` times.                                                                                     |
-| `[repeat str<String> count<Number> instant]` | Instantly repeats `str` `count` times.                                                                           |
-| `[repeat count<Number> \]`                   | Repeats the content `count` times.                                                                               |
-| `[repeat count<Number> instant \]`           | Instantly repeats the content `count` times.                                                                     |
-| `[mixin name<String> \]`                     | Creates a mixin with the name `name`. See the Mixins section for more information.                               |
-| `[@use name<String> ...]`                    | Uses the mixin with the name `name`, and passes in the parameters. See the Mixins section for more information.  |
-| `[@use name<String> ... \]`                  | See the Mixins section for more information.                                                                     |
+| Tag                                          | Description                                                                                                     |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `[newline]`                                  | Creates a newline. Rendered instantly, but delay is attached to the next displayable character.                 |
+| `[newline instant]`                          | Creates a newline with no delay.                                                                                |
+| `[newline eager]`                            | Creates a newline immediately followed by a delay.                                                              |
+| `[linebreak]`                                | Creates two newlines. Rendered instantly, but delay is attached to the next displayable character.              |
+| `[linebreak instant]`                        | Creates two newlines with no delay.                                                                             |
+| `[linebreak eager]`                          | Creates two newlines immediately followed by a delay.                                                           |
+| `[tab count<Number>]`                        | Inserts `count` spaces.                                                                                         |
+| `[tab count<Number> fill]`                   | Inserts `count` spaces. The spaces will be the background color.                                                |
+| `[removelast count<Number>]`                 | Removes the last `count` rendered characters from the typewriter.                                               |
+| `[removelast count<Number> instant]`         | Removes the last `count` rendered characters from the typewriter instantly.                                     |
+| `[repeat str<String> count<Number>]`         | Repeats `str` `count` times.                                                                                    |
+| `[repeat str<String> count<Number> instant]` | Instantly repeats `str` `count` times.                                                                          |
+| `[repeat count<Number> \]`                   | Repeats the content `count` times.                                                                              |
+| `[repeat count<Number> instant \]`           | Instantly repeats the content `count` times.                                                                    |
+| `[mixin name<String> \]`                     | Creates a mixin with the name `name`. See the Mixins section for more information.                              |
+| `[@use name<String> ...]`                    | Uses the mixin with the name `name`, and passes in the parameters. See the Mixins section for more information. |
+| `[@use name<String> ... \]`                  | See the Mixins section for more information.                                                                    |
+
+#### Text - Compatibility
+| Tag                  | Description           |
+| -------------------- | --------------------- |
+| `[newline sticky]`   | Same as `[newline]`   |
+| `[linebreak sticky]` | Same as `[linebreak]` |
 
 ### Timing
 Modifies character timing.

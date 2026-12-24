@@ -1174,9 +1174,9 @@ class NewlineTag extends Tag {
     static tagName = "newline";
 
     static onUse(engine, token) {
-        const instant = Tag.readSpecific(token.specifics, "instant");
+        const mode = Tag.readSpecific(token.specifics, "instant", "eagerly");
 
-        if (instant === undefined) engine.addRenderTime(engine.state.newlineDelay);
+        if (mode !== "instant") engine.addRenderTime(engine.state.newlineDelay);
         engine.state.scrollCount = engine.maxScrollCount;
         engine.state.lineWidth = 0;
         engine.state.inWord = false;
@@ -1185,12 +1185,11 @@ class NewlineTag extends Tag {
     static onTokenization(rawArgs, ctx) {
         const parsed = TagArgument.parseAll(rawArgs);
 
-        // make sticky the default. rename old to "eagerly"
-        const mode = Tag.readSpecific(parsed.specifics, "instant", "sticky");
+        const mode = Tag.readSpecific(parsed.specifics, "instant", "eagerly", "sticky");
 
-        if (mode !== "sticky") return parsed;
+        if (mode === "instant" || mode === "eagerly") return parsed;
 
-        // sticky: pay the newline delay first, then break instantly
+        // sticky (default): pay the newline delay first, then break instantly
         ctx.queue.push({
             type: "tag",
             name: "!payload",
@@ -1219,13 +1218,9 @@ class LinebreakTag extends Tag {
     static tagName = "linebreak";
 
     static onUse(engine, token) {
-        const mode = Tag.readSpecific(token.specifics, "instant", "sticky");
+        const mode = Tag.readSpecific(token.specifics, "instant", "eagerly");
 
-        if (mode === undefined) {
-            engine.addRenderTime(engine.state.newlineDelay);
-        } else if (mode === "sticky") {
-            engine.state.stickyDelay += engine.state.newlineDelay;
-        }
+        if (mode !== "instant") engine.addRenderTime(engine.state.newlineDelay);
 
         engine.state.scrollCount = engine.maxScrollCount;
         engine.state.lineWidth = 0;
@@ -1235,11 +1230,11 @@ class LinebreakTag extends Tag {
     static onTokenization(rawArgs, ctx) {
         const parsed = TagArgument.parseAll(rawArgs);
 
-        const mode = Tag.readSpecific(parsed.specifics, "instant", "sticky");
+        const mode = Tag.readSpecific(parsed.specifics, "instant", "eagerly", "sticky");
 
-        if (mode !== "sticky") return parsed;
+        if (mode === "instant" || mode === "eagerly") return parsed;
 
-        // sticky: pay the newline delay first, then break instantly
+        // sticky (default): pay the newline delay first, then break instantly
         ctx.queue.push({
             type: "tag",
             name: "!payload",
@@ -1882,7 +1877,7 @@ UnderlineTag.register();
 
 export class SuperType {
     static MAX_CHARACTERS_PER_FRAME = 200;
-    static SPECIFIC_TYPES = ["reset", "override", "default", "group", "end", "instant", "off", "shared", "fill", "keep", "on", "sticky"];
+    static SPECIFIC_TYPES = ["reset", "override", "default", "group", "end", "instant", "off", "shared", "fill", "keep", "on", "sticky", "eagerly"];
 
     static randomCharacters = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "!", "@", "#", "$", "%", "&", "\\", "<", ">", "?"];
 
