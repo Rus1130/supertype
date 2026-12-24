@@ -6,13 +6,18 @@ typewriter: {
     customDelays: {
         ",": 500
     }
+    markdownStyling: false
 }
 
 [@import]
     importExample.st
 [@import end]
 
-[bold][strike][italic][underline]hi[bold off][strike off][italic off][underline off]
+/italic/[newline]
+*bold*[newline]
+-strikethrough-[newline]
+_underline_[newline]
+*_mu*lt-i_/p-l/e[linebreak]
 
 WOW! this is normal text![newline]
     normally lines cannot start with whitespace.
