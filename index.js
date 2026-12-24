@@ -2780,6 +2780,8 @@ export class SuperType {
             this._containerWidth = parseFloat(getComputedStyle(this.target).width);
         }
 
+        if(this.header.markdownStyling == false) console.warn("Markdown styling is disabled. The characters *, /, -, and _ will not control character styling and the tags have to be used.")
+
         this.runBeforeTokenizationHooks(this.body);
 
         this.tokens = this.tokenize(this.body)
